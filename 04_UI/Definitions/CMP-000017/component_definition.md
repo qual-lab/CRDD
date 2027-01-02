@@ -28,6 +28,8 @@ Variant は Primary だけとする。
 ## 設計根拠
 
 色の Default／Success／Warning／Error は利用側が決め、100％でも自動で変えない（Success にしない）。
+Default は、主系列の色を画面の下地へ寄せた色（Semantic/Base/Data/Progress/Color）とし、操作の強調と張り合わないようにする。
+溝は Semantic/Base/Data/ProgressTrack/Color とし、Default の色は、溝との対比が3に届くところまで自動で濃くする。
 
 ## 適用条件・保証
 

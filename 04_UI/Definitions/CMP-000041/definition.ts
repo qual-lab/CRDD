@@ -42,7 +42,7 @@ export default {
   ]},
   {part:'Words',of:'@Region',children:[
    {part:'Label',of:'Text.BodyMedium',children:[{value:bind('label')}]},
-   {part:'Description',of:'Text.BodySmall',when:present('description'),props:{tone:'Muted'},children:[{value:bind('description')}]}
+   {part:'Description',of:'Text.BodySmall',when:present('description'),props:{tone:'Secondary'},children:[{value:bind('description')}]}
   ]}
  ]},
  contrast:[

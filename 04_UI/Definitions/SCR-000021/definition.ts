@@ -1,5 +1,5 @@
 import {all,any,bind,call,choose,concat,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Asked,Arranged,Child,ChildState,Command,Destination,Display,Exchange,FileAction,FileChange,Group,Kind,Listing,Model,Operation,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
+import type {Asked,Arranged,Child,ChildState,Command,Density,Destination,Exchange,FileAction,FileChange,FoldPart,Group,Kind,Listing,Model,Operation,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
 import type {DiffViewerSummary} from '@ui/Standard/DiffViewer'
 import type {Press} from '@crdd/design/parts'
 /** 表示の並びと名前。切替の項目と、見本で選ぶ状態が、同じものを使う。 */
@@ -11,6 +11,8 @@ export const views=[
  {id:'ignore',label:str('Workbench.SourceControl.View.Ignore')}
 ] as const
 type View=typeof views[number]['id']
+/** 左右の見せ方。 */
+type Shown=Methods['view']
 const on=(...ids:readonly View[]):Test=>any(...ids.map(id=>equals('page',id)))
 /** Git の変更記号と Changed File Item の変更の種別の対応。意味の対応は画面が持ち、印と色は Changed File Item が持つ。 */
 const kinds={A:'Added',M:'Modified',D:'Deleted',R:'Renamed','?':'Untracked','!':'Conflicted',S:'Submodule'} as const satisfies Record<Kind,string>
@@ -18,7 +20,11 @@ const linesOf=(files:readonly FileChange[],side:'before'|'after')=>files.reduce(
 /** 追加・削除した行数。 */
 const changedLines=(files:readonly FileChange[])=>({added:linesOf(files,'after'),removed:linesOf(files,'before')})
 /** 一覧の行。選択は、検索で隠れていない行だけに示す。 */
-const rowsOf=({files,active}:Listing)=>files.map(f=>({path:f.path,kind:kinds[f.kind],selected:active.includes(f.path)}))
+const rowsOf=({files,active}:Listing)=>files.map(f=>({path:f.path,kind:kinds[f.kind],lines:changedLines([f]),selected:active.includes(f.path)}))
+/** 上下に並べた、相手の一覧。 */
+const beside={index:'changes',changes:'index',commits:'history',history:'commits'} as const satisfies Record<FoldPart,FoldPart>
+/** 行を一段で示せる、一覧の幅（px）。履歴は、作成者・日時・ハッシュの欄の分だけ広く要る。 */
+const densityOf=(width:number):Density=>({files:width>=420,commits:width>=520})
 /** 子の状態。取得の要否を先に見て、版は親の記録と比べる。 */
 const stateOf=(c:Child):ChildState=>c.missing?'FetchRequired':!c.head?'NotExpanded':c.head!==c.record?'VersionDiffers':'Expanded'
 const stateNames:Readonly<Record<ChildState,Str>>={FetchRequired:str('Workbench.SourceControl.Submodule.FetchRequired'),NotExpanded:str('Workbench.SourceControl.Submodule.NotExpanded'),VersionDiffers:str('Workbench.SourceControl.Submodule.VersionDiffers'),Expanded:str('Workbench.SourceControl.Submodule.Expanded')}
@@ -43,9 +49,9 @@ const rangeSelection=(was:Selection,group:string,ids:readonly string[],from:numb
  return {group,ids:[...new Set([...retained,...ids.slice(Math.min(from,to),Math.max(from,to)+1)])]}
 }
 /** 一覧の一つ分。検索で隠れた選択は保ったまま、操作の対象（active）から外す。 */
-const listed=(files:readonly FileChange[],query:string,group:string,picked:Selection,multi:boolean,folded:boolean):Listing=>{
+const listed=(files:readonly FileChange[],query:string,group:string,picked:Selection,multi:boolean):Listing=>{
  const shown=files.filter(f=>matches(f.path,query)),{active,hidden}=scope(picked,group,pathsOf(shown))
- return {files:shown,shown:shown.length,total:files.length,active,hidden,multi,folded}
+ return {files:shown,shown:shown.length,total:files.length,active,hidden,multi}
 }
 /** 表示を初めて開いたときの選択。 */
 const firstPick=(view:View,changes:readonly FileChange[],history:readonly FileChange[]):Selection=>
@@ -109,8 +115,10 @@ const footerLimit={Footer:limited(55)},headerLimit={Header:limited(65)}
 /** 低い画面：領域の最小の高さを保ち、足りない高さは本文の全体を送る。 */
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
 const words=(value:Value):Placed=>({value})
-/** 強い文字。色と太さだけを決め、大きさは置いた場所の文字に合わせる。 */
-const strong=(id:string,...children:readonly Placed[]):Placed=>({part:id,of:'@Text',props:{role:'Strong'},appearance:{Text:{Fill:'Semantic.Base.Structural.Strong.Color',FontWeight:'Semantic.Base.Typography.Semibold.FontWeight'}},children})
+/** 見出しの文字。太さだけを決め、大きさと色は置いた場所の文字に合わせる。 */
+const strong=(id:string,...children:readonly Placed[]):Placed=>({part:id,of:'@Text',props:{role:'Strong'},appearance:{Text:{FontWeight:'Semantic.Base.Typography.Semibold.FontWeight'}},children})
+/** 閲覧・操作している対象の名前。見出しより強い色で示す。 */
+const subject=(id:string,...children:readonly Placed[]):Placed=>({part:id,of:'@Text',props:{role:'Strong'},appearance:{Text:{Fill:'Semantic.Base.Structural.Strong.Color',FontWeight:'Semantic.Base.Typography.Semibold.FontWeight'}},children})
 /** 文章の一段落。前後を一行の文字の大きさだけあける。 */
 const sentence=(id:string,...children:readonly Placed[]):Placed=>({part:id,of:'@Text',props:{role:'Paragraph'},appearance:{MarginBlock:{value:1,unit:'em'}},children})
 /** 結果や注意の一段落。現れたことを読み上げる。 */
@@ -148,7 +156,7 @@ const exchange:Placed={...frame('Exchange',{WidthMode:'Fill',Gap:'L4',PaddingBlo
  ]),
  text('ExchangeCount','BodyMedium',choose(equals('exchanging','pull'),str('Workbench.SourceControl.Exchange.Behind',{count:bind('behind')}),str('Workbench.SourceControl.Exchange.Ahead',{count:bind('ahead')}))),
  {...text('ExchangeBarrier','BodyMedium',bind('barrier'),{role:'Alert'}),when:present('barrier')},
- {...text('ExchangeNote','BodySmall',str('Workbench.SourceControl.Exchange.PullNote'),{tone:'Muted'}),when:all(equals('exchanging','pull'),not(present('barrier')))},
+ {...text('ExchangeNote','BodySmall',str('Workbench.SourceControl.Exchange.PullNote'),{tone:'Secondary'}),when:all(equals('exchanging','pull'),not(present('barrier')))},
  frame('ExchangeActions',row,[
   button('ExchangeCancel','Secondary',str('Standard.Action.Cancel'),event('closeExchange')),
   button('ExchangeRun','Primary',choose(equals('exchanging','pull'),str('Workbench.SourceControl.Operation.Pull'),str('Workbench.SourceControl.Operation.Push')),event('runExchange'),{props:{disabled:present('barrier')}})
@@ -157,7 +165,7 @@ const exchange:Placed={...frame('Exchange',{WidthMode:'Fill',Gap:'L4',PaddingBlo
 /** 受け付けたが、結果が分からない依頼。もう一度頼まず、結果を照会する。 */
 const unsettled:Placed={...frame('Pending',{WidthMode:'Fill',Gap:'L4'},[
  {part:'PendingItem',of:'Container.Card',each:{of:bind('model.requests'),as:'q',key:bind('q.id')},children:[frame('PendingBody',line,[
-  frame('PendingWords',{Gap:'L1'},[text('PendingTitle','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),text('PendingNote','BodySmall',str('Workbench.Shared.PendingNote',{id:bind('q.id')}),{tone:'Muted'})]),
+  frame('PendingWords',{Gap:'L1'},[text('PendingTitle','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),text('PendingNote','BodySmall',str('Workbench.Shared.PendingNote',{id:bind('q.id')}),{tone:'Secondary'})]),
   button('Inquire','Secondary',str('Workbench.Shared.Inquire'),event('inquireRequest',bind('q.id')))
  ])]}
 ],{role:'Status'}),when:all('ready',present('model.requests'))}
@@ -170,7 +178,7 @@ const merging:Placed={part:'Merging',of:'Container.Card',when:all('shown',presen
   ]),
   button('MergingRun','Primary',str('Workbench.SourceControl.Merging.Complete'),event('completeMerge'),{props:{disabled:any(not('model.edit'),'completing',not(equals('conflicts',0)))}})
  ]),
- {...text('MergingNote','BodySmall',str('Workbench.SourceControl.Merging.Note'),{tone:'Muted'}),when:not(equals('conflicts',0))}
+ {...text('MergingNote','BodySmall',str('Workbench.SourceControl.Merging.Note'),{tone:'Secondary'}),when:not(equals('conflicts',0))}
 ])]}
 /** 表示を切り替えて戻ったときに、一覧・詳細のスクロール位置を復元する。name は、表示の中で位置を分ける名前。 */
 const kept=(...name:readonly Value[]):Box=>({memoryId:concat(bind('page'),' ',...name)})
@@ -184,18 +192,19 @@ const pane=(id:string,label:Value,slots:Readonly<Record<string,readonly Placed[]
 const drill=choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('switchStep',raised())})
 /** 広い幅で見せる条件。狭い幅では Split View が段で決めるため、ここでは絞らない。両方で絞ると、見える領域がなくなる。 */
 const wide=(when:Test):Value=>choose('narrow','Visible',choose(when,'Visible','Collapsed'))
+/** 一覧に割り当てた幅を、領域ごとに一度だけ測る。行は測らない。 */
+const measured=(id:string,...children:readonly Placed[]):Placed=>({part:id+'Room',of:'@Region',props:{onMeasure:event('fitLists',raised(0))},appearance:{WidthMode:'Fill',HeightMode:'Fill'},children})
+/** 一覧の幅から選ぶ、行の表示。同じ一覧の行は、いつも同じ高さになる。 */
+const rows=(of:'files'|'commits')=>choose('dense.'+of,'Compact','Primary')
 /** 一覧と詳細を左右に分ける表示。配分は、Split View が表示ごとに覚える。見せる側だけを画面が選び、隠した側の実体は保つ。 */
-const split=(id:string,when:Test,...children:readonly Placed[]):Placed=>({
+const split=(id:string,when:Test,first:Placed,...rest:readonly Placed[]):Placed=>({
  part:id,of:'SplitView',when,appearance:lowRegion,props:{memoryId:id,narrow:drill,regions:[
-  {name:str('Workbench.SourceControl.View.List'),min:30,visibility:wide(not(equals('view','detail')))},
-  {name:str('Workbench.SourceControl.View.Detail'),min:30,visibility:wide(not(equals('view','list')))}
- ]},children
+  {name:str('Workbench.SourceControl.View.List'),weight:45,min:30,visibility:wide(not(equals('view','Second')))},
+  {name:str('Workbench.SourceControl.View.Detail'),weight:55,min:30,visibility:wide(not(equals('view','First')))}
+ ]},children:[measured(id,first),...rest]
 })
 /** 選択を変えずに次の段へ進む操作。複数選択のときは、行を選んでも進まない。 */
 const onward=(id:string,label:Value,props:Box={}):Placed=>button(id,'Secondary',label,event('advance',{from:'onward'}),{props,when:bind('narrow')})
-/** 詳細を全幅にする・分割に戻す操作。狭い幅の進み戻りは Split View が受け持つ。 */
-const widen=(side:string):Placed=>iconButton(side+'Widen',choose('detail','split','maximize'),choose('detail',str('Workbench.SourceControl.View.RestoreSplit'),str('Workbench.SourceControl.View.WidenDetail')),
- event('switchPane',choose('detail','both','detail')),{when:not('narrow')})
 const filter=(id:string,part:string,label:Value,shown:Value,total:Value,props?:Box):Placed=>({
  part:id,of:'FilterBar',props:{...fixed,label,value:bind('terms.'+part),onChange:event('search',part,raised()),shown,total,...props}
 })
@@ -207,8 +216,7 @@ const band=(side:string,title:Value):Placed=>frame(side+'Band',{...stack,Gap:'L2
  frame(side+'BandTitle',line,[strong(side+'BandName',words(title)),frame(side+'BandView',row,[
   toggle(side+'Compare',str('Workbench.SourceControl.Diff.Compare'),bind('split'),event('compareSides')),
   toggle(side+'Wrap',str('Workbench.SourceControl.Diff.Wrap'),bind('wrap'),event('wrapLines')),
-  ...(side==='Review'?[]:[iconButton(side+'ReadFile','files',str('Workbench.SourceControl.Diff.ReadFile'),event('readFile'),{props:{disabled:not(present('readable'))}})]),
-  widen(side)
+  ...(side==='Review'?[]:[iconButton(side+'ReadFile','files',str('Workbench.SourceControl.Diff.ReadFile'),event('readFile'),{props:{disabled:not(present('readable'))}})])
  ])]),
  frame(side+'BandFiles',line,[text(side+'BandCount','BodySmall',str('Workbench.SourceControl.Diff.FileCount',{count:bind('diff.files')})),frame(side+'BandMoves',tight,[
   {part:side+'Expansion',of:'ExpansionControl.Primary',props:{label:str('Workbench.SourceControl.Diff.Expansion'),onExpand:call(side+'Diff.expandAll'),onCollapse:call(side+'Diff.collapseAll'),canExpand:bind('diff.canExpand'),canCollapse:bind('diff.canCollapse')}},
@@ -236,11 +244,11 @@ const listing=(g:Group,title:Value):readonly Placed[]=>{
  }
  return [
   {...frame(side+'Hidden',{PaddingInline:'L8',PaddingBlock:'L2'},[text(side+'HiddenText','BodySmall',
-   str('Workbench.SourceControl.Change.HiddenFiles',{shown:bind(g+'.shown'),total:bind(g+'.total'),hidden:bind(g+'.hidden')}),{tone:'Muted'})]),when:hiding(g)},
+   str('Workbench.SourceControl.Change.HiddenFiles',{shown:bind(g+'.shown'),total:bind(g+'.total'),hidden:bind(g+'.hidden')}),{tone:'Secondary'})]),when:hiding(g)},
   {part:side+'List',of:'List.Primary',props:{label:title},slots:{
    empty:[state(side+'Empty',when('Unselected','NoResults','Empty'),when(str('Workbench.SourceControl.Change.NoCommitSelected'),str('Workbench.SourceControl.Change.NoMatches'),str('Workbench.SourceControl.Change.NoFiles')))],
-   children:[{part:side+'File',of:'ChangedFileItem.Primary',each:{of:bind(g+'Rows'),as:'f',key:bind('f.path')},props:{
-    kind:bind('f.kind'),path:bind('f.path'),selected:bind('f.selected'),
+   children:[{part:side+'File',of:'ChangedFileItem.Primary',variant:rows('files'),each:{of:bind(g+'Rows'),as:'f',key:bind('f.path')},props:{
+    kind:bind('f.kind'),path:bind('f.path'),lines:bind('f.lines'),selected:bind('f.selected'),
     onSelect:event('chooseFile',g,bind('f.path'),raised())
    }}]
   }}
@@ -251,17 +259,20 @@ const selection=(g:Group):Placed=>({part:sideOf[g]+'Selection',of:'MultiSelectio
  onPressedChange:event('selectMany',g,raised()),apply:event('selectAll',g,raised())
 }})
 const none=(g:Group|'review')=>not(present(bind(g+'.active')))
-/** ステージ済み・未ステージ。同じ面の中で、独立に開閉する。 */
-const section=(g:'index'|'changes',title:Value,...actions:readonly Placed[]):Placed=>({
- part:sideOf[g],of:'AccordionItem.Primary',appearance:{Container:{HeightMode:'Fill'},Region:{Content:{Container:{Scroll:'Vertical'}}}},
- props:{...kept(sideOf[g]),expanded:not(g+'.folded'),onExpandedChange:event('foldFiles',g,raised())},
- slots:{
-  title:[text(sideOf[g]+'Title','BodyMedium',title,{weight:'Bold'})],
-  count:[selectedFiles(sideOf[g]+'Count',bind(g+'.active.length'),bind(g+'.shown'))],
-  actions:[frame(sideOf[g]+'Actions',{...cluster,WidthMode:'Hug'},[selection(g),...actions],fixed)],
-  children:listing(g,title)
- }
+/** 上下に並べた一覧の一つ。見出しで開閉し、開閉の図柄は左端に置く。本文だけを送る。 */
+const fold=(id:string,part:'index'|'changes'|'commits'|'history',title:Value,{count,actions,children}:{count:readonly Placed[];actions:readonly Placed[];children:readonly Placed[]},props:Box={}):Placed=>({
+ part:id,of:'AccordionItem.Primary',appearance:{Container:{HeightMode:'Fill'},Region:{Content:{Container:{Scroll:'Vertical'}}}},
+ props:{...kept(id),disclosure:'Start',expanded:not('folded.'+part),onExpandedChange:event('foldList',part,raised()),...props},
+ slots:{title:[text(id+'Title','BodyMedium',title,{weight:'Bold'})],count,actions:[frame(id+'Actions',{...cluster,WidthMode:'Hug'},actions,fixed)],children}
 })
+/** ステージ済み・未ステージ。同じ面の中で、独立に開閉する。 */
+const section=(g:'index'|'changes',title:Value,...actions:readonly Placed[]):Placed=>fold(sideOf[g],g,title,{
+ count:[selectedFiles(sideOf[g]+'Count',bind(g+'.active.length'),bind(g+'.shown'))],actions:[selection(g),...actions],children:listing(g,title)
+})
+/** 見出しの行に置く検索。件数は見出しが示す。 */
+const finder=(id:string,part:TermPart,label:Value,placeholder?:Value):Placed=>frame(id,{WidthMode:'Fixed',Width:{value:14,unit:'em'},MaxWidth:{value:100,unit:'%'}},[
+ {part:id+'Input',of:'TextField.Search',props:{label,...(placeholder===undefined?{}:{placeholder}),value:bind('terms.'+part),onChange:event('search',part,raised())}}
+])
 /** lines は、追加・削除した行数の計算の名前。 */
 const totals=(side:string,lines:string,format:string):readonly [Placed,Placed]=>[
  text(side+'Added',format,concat('+',bind(lines+'.added')),{tone:'Increase'}),
@@ -272,9 +283,9 @@ const committing=():readonly Placed[]=>{
  const [plus,minus]=totals('Staged','stagedLines','BodySmall')
  return [
   frame('CommitBar',line,[
-   text('CommitTotals','BodySmall',[words(str('Workbench.SourceControl.Commit.Totals',{count:bind('model.index.length')})),words('　'),plus,words('　'),minus],{tone:'Muted'}),
+   text('CommitTotals','BodySmall',[words(str('Workbench.SourceControl.Commit.Totals',{count:bind('model.index.length')})),words('　'),plus,words('　'),minus],{tone:'Secondary'}),
    frame('CommitOpen',row,[
-    {...text('CommitChanged','BodySmall',str('Workbench.SourceControl.Commit.Moved'),{tone:'Muted'}),when:all('commit.moved',present('commit.draft'),'commit.open')},
+    {...text('CommitChanged','BodySmall',str('Workbench.SourceControl.Commit.Moved'),{tone:'Secondary'}),when:all('commit.moved',present('commit.draft'),'commit.open')},
     button('CommitToggle','Primary',[
      words(choose('commit.open',str('Workbench.SourceControl.Commit.CloseInput'),choose(present('commit.draft'),str('Workbench.SourceControl.Commit.OpenDraft'),str('Workbench.SourceControl.Commit.Open')))),words(' '),
      {part:'CommitMark',of:'@Text',props:{decorative:true},children:[words(choose('commit.open','⌄','⌃'))]}
@@ -292,12 +303,12 @@ const committing=():readonly Placed[]=>{
 }
 /** 作業ツリー。上下の開閉は画面が持ち、高さの配分と記憶は Split View が持つ。
  狭い幅では操作が折り返すため、領域の最小の高さを残し、入りきらない分は上下をまとめて送る。 */
-const tree:readonly Placed[]=[
+const tree:readonly [Placed,...Placed[]]=[
  {part:'WorkingTree',of:'Container.Panel',props:{label:str('Workbench.SourceControl.Change.TreeRegion')},appearance:{Content:{Container:{PaddingInline:'None',PaddingBlock:'None',Gap:'None'}}},slots:{
   header:[filter('TreeFilter','tree',str('Workbench.SourceControl.Change.FilterTree'),bind('treeCount.shown'),bind('treeCount.total'))],
   children:[{part:'TreeSplit',of:'SplitView',props:{direction:'Vertical',memoryId:'TreeSplit',regions:[
-   {name:str('Workbench.SourceControl.Change.Staged'),min:25,keep:bind('narrow'),folded:bind('index.folded')},
-   {name:str('Workbench.SourceControl.Change.Unstaged'),min:25,keep:bind('narrow'),folded:bind('changes.folded')}
+   {name:str('Workbench.SourceControl.Change.Staged'),min:25,keep:bind('narrow'),folded:bind('folded.index')},
+   {name:str('Workbench.SourceControl.Change.Unstaged'),min:25,keep:bind('narrow'),folded:bind('folded.changes')}
   ]},children:[
    section('index',str('Workbench.SourceControl.Change.Staged'),button('Unstage','Primary',concat('− ',str('Workbench.SourceControl.Stage.Remove')),event('handleFiles','index','unstage'),{props:{disabled:any(not('model.edit'),none('index'))}})),
    section('changes',str('Workbench.SourceControl.Change.Unstaged'),
@@ -316,7 +327,7 @@ const about:Placed={part:'CommitAbout',of:'Frame.Primary',props:{tabStop:false},
  part:'CommitDetail',of:'AccordionItem.Primary',appearance:{Region:{Header:{Container:{PaddingInline:'None'}}}},
  props:{title:str('Workbench.SourceControl.History.Detail'),supplement:concat(bind('current.id'),'　',choose(present('current.author'),bind('current.author'),''),'　',choose(present('current.when'),bind('current.when'),'')),expanded:bind('detailOpen'),onExpandedChange:event('openDetail')},
  children:[frame('CommitText',{Gap:'L3'},[
-  frame('CommitTitle',line,[strong('CommitName',words(bind('current.title'))),frame('CommitIdRow',row,[{part:'CommitId',of:'Identifier.Copyable',props:{value:bind('current.id')}}])]),
+  frame('CommitTitle',line,[subject('CommitName',words(bind('current.title'))),frame('CommitIdRow',row,[{part:'CommitId',of:'Identifier.Copyable',props:{value:bind('current.id')}}])]),
   {...frame('CommitBody',{PaddingBlock:'L3'},[words(bind('current.body'))],{role:'Paragraph'}),when:present('current.body')},
   frame('CommitFoot',{...line,Justify:choose(present('current.reference'),'SpaceBetween','End')},[
    button('CommitReference','Secondary',bind('current.reference'),event('leaveFor',{to:'reference',reference:bind('current.reference')}),{when:present('current.reference')}),
@@ -325,37 +336,41 @@ const about:Placed={part:'CommitAbout',of:'Frame.Primary',props:{tabStop:false},
   ])
  ])]
 }],when:present('current')}
+/** コミット履歴。左は履歴と変更ファイルを上下に並べ、右は差分。狭い幅では、履歴から変更、変更から差分へ一段ずつ進む。 */
+const single={trigger:choose('narrow','None','Header')}
 const log:Placed={
- part:'History',of:'SplitView',appearance:lowRegion,note:'狭い幅では、履歴から変更、変更から差分へ一段ずつ進む',
- // 初期の配分は、表示中の領域の組み合わせごとに選ぶ。変更ファイルは、選択の操作と件数を隠さない最小の幅を保つ。
- props:{memoryId:'log',narrow:drill,regions:[
-  {name:str('Workbench.SourceControl.History.StepCommits'),weight:choose(equals('view','list'),46,24),min:18,visibility:wide(all(not('historyHidden'),not('detail')))},
-  {name:str('Workbench.SourceControl.Change.Files'),weight:choose('historyHidden',38,choose(equals('view','list'),54,28)),keep:true,visibility:wide(not('detail'))},
-  {name:str('Workbench.SourceControl.History.StepDiff'),weight:choose('historyHidden',62,48),min:choose('historyHidden',25,22),visibility:wide(not(equals('view','list')))}
+ part:'History',of:'SplitView',appearance:lowRegion,
+ props:{memoryId:'LogSides',narrow:choose('narrow',{method:'DrillDown',active:choose(equals('step',2),1,0),onChange:event('switchStep',1)}),regions:[
+  // 狭い幅では、差分から戻る先の名前になる。
+  {name:choose('narrow',str('Workbench.SourceControl.Change.Files'),str('Workbench.SourceControl.View.List')),weight:45,min:30,visibility:wide(not(equals('view','Second')))},
+  {name:str('Workbench.SourceControl.History.StepDiff'),weight:55,min:30,visibility:wide(not(equals('view','First')))}
  ]},
  children:[
-  pane('Commits',str('Workbench.SourceControl.History.Commits'),{
-   header:[strong('CommitsTitle',words(str('Workbench.SourceControl.History.Commits'))),frame('CommitSearch',{WidthMode:'Fill',MinWidth:{value:12,unit:'em'}},[filter('CommitFilter','commits',str('Workbench.SourceControl.History.Filter'),bind('commits.length'),bind('model.history.length'))])],
-   children:[{part:'CommitList',of:'List.Primary',props:{label:str('Workbench.SourceControl.History.Commits')},slots:{
-    empty:[state('NoCommits',choose(present('model.history'),'NoResults','Empty'),choose(present('model.history'),str('Workbench.SourceControl.History.NoMatches'),str('Workbench.SourceControl.History.Empty')))],
-    children:[{part:'Commit',of:'CommitHistoryItem.Primary',each:{of:bind('commits'),as:'c',key:bind('c.id')},props:{
-     title:bind('c.title'),author:choose(present('c.author'),bind('c.author'),''),when:choose(present('c.when'),bind('c.when'),''),id:bind('c.id'),
-     selected:equals('c.id',bind('commitId')),onSelect:event('chooseCommit',bind('c.id'))
-    }}]
-   }}]
-  }),
-  pane('CommitFilesPane',str('Workbench.SourceControl.Change.Files'),{
-   header:[
-    filter('FileFilter','files',str('Workbench.SourceControl.Change.FilterCommitFiles'),bind('history.shown'),bind('history.total')),
-    frame('FilesHeading',heading,[
-     frame('FilesName',cluster,[strong('FilesStrong',text('FilesTitle','BodyMedium',str('Workbench.SourceControl.Change.Files'),{weight:'Bold'})),selectedFiles('FilesCount',bind('history.active.length'),bind('history.shown'))]),
-     frame('FilesActions',cluster,[selection('history')])
-    ])
-   ],
-   children:listing('history',str('Workbench.SourceControl.Change.Files')),
+  measured('Log',{part:'LogLists',of:'Container.Panel',props:{label:str('Workbench.SourceControl.View.List')},appearance:{Content:{Container:{PaddingInline:'None',PaddingBlock:'None',Gap:'None'}}},slots:{
+   children:[{part:'LogSplit',of:'SplitView',props:{direction:'Vertical',memoryId:'LogLists',narrow:choose('narrow',{method:'DrillDown',active:choose(equals('step',0),0,1),onChange:event('switchStep',raised())}),regions:[
+    {name:str('Workbench.SourceControl.History.StepCommits'),min:25,folded:all(not('narrow'),'folded.commits')},
+    {name:str('Workbench.SourceControl.Change.Files'),min:25,folded:all(not('narrow'),'folded.history')}
+   ]},children:[
+    fold('Commits','commits',str('Workbench.SourceControl.View.History'),{
+     count:[{part:'CommitsCount',of:'Count.Primary',props:{value:bind('commits.length'),total:bind('model.history.length')}}],
+     actions:[finder('CommitFilter','commits',str('Workbench.SourceControl.History.Filter'))],
+     children:[{part:'CommitList',of:'List.Primary',props:{label:str('Workbench.SourceControl.History.Commits')},slots:{
+      empty:[state('NoCommits',choose(present('model.history'),'NoResults','Empty'),choose(present('model.history'),str('Workbench.SourceControl.History.NoMatches'),str('Workbench.SourceControl.History.Empty')))],
+      children:[{part:'Commit',of:'CommitHistoryItem.Primary',variant:rows('commits'),each:{of:bind('commits'),as:'c',key:bind('c.id')},props:{
+       title:bind('c.title'),author:choose(present('c.author'),bind('c.author'),''),when:choose(present('c.when'),bind('c.when'),''),id:bind('c.id'),
+       selected:equals('c.id',bind('commitId')),onSelect:event('chooseCommit',bind('c.id'))
+      }}]
+     }}]
+    },{...single,expanded:any('narrow',not('folded.commits'))}),
+    fold('CommittedFiles','history',str('Workbench.SourceControl.Change.Files'),{
+     count:[selectedFiles('FilesCount',bind('history.active.length'),bind('history.shown'))],
+     actions:[finder('FileFilter','files',str('Workbench.SourceControl.Change.FilterCommitFiles'),str('Workbench.SourceControl.Change.FilterReview')),selection('history')],
+     children:listing('history',str('Workbench.SourceControl.Change.Files'))
+    },{...single,expanded:any('narrow',not('folded.history'))})
+   ]}],
    // ファイルを選んでいなくても、コミットの説明を読みに進める。
-   footer:[onward('LogOnward',str('Workbench.SourceControl.View.ToCommitDetail'),{disabled:unselected})]
-  }),
+   footer:[{...onward('LogOnward',str('Workbench.SourceControl.View.ToCommitDetail'),{disabled:unselected}),when:all('narrow',equals('step',1))}]
+  }}),
   difference('Log',choose(present('current.parent'),concat(bind('current.parent'),' → ',bind('current.id')),str('Workbench.SourceControl.Change.Contents')),
    // 位置は、コミットごとに分けて保つ。別のコミットへ持ち越さず、戻ると元の位置から続く。
    {...kept('Diff ',bind('commitId')),files:bind('selectedFiles'),group:bind('group'),reveal:event('reveal')},
@@ -365,7 +380,7 @@ const log:Placed={
 // 変更レビュー（review）・サブモジュール（subs）・除外パターン（ignore）。
 const some=present(bind('model.review'))
 /** 変更レビュー。共通祖先からの、コミット済みの変更だけを見る。 */
-const review:readonly Placed[]=[
+const review:readonly [Placed,...Placed[]]=[
  pane('ReviewFiles',str('Workbench.SourceControl.Change.Files'),{
   header:[
    filter('ReviewFilter','review',str('Workbench.SourceControl.Change.FilterReview'),bind('review.shown'),bind('review.total')),
@@ -379,12 +394,9 @@ const review:readonly Placed[]=[
   ],
   children:[{part:'ReviewList',of:'List.Primary',props:{label:str('Workbench.SourceControl.Change.Files')},slots:{
    empty:[state('NoReviews',choose(some,'NoResults','Empty'),choose(some,str('Workbench.SourceControl.Change.NoMatches'),str('Workbench.SourceControl.Change.NoReviewFiles')))],
-   children:[{part:'ReviewFile',of:'ChangedFileItem.Primary',each:{of:bind('reviewRows'),as:'f',key:bind('f.path')},props:{
-    kind:bind('f.kind'),path:bind('f.path'),selected:bind('f.selected'),onSelect:event('chooseReview',bind('f.path'))
-   },slots:{trailing:[
-    text('ReviewAdded','BodyLarge',concat('+',bind('f.added')),{tone:'Increase'}),words(' '),
-    text('ReviewRemoved','BodyLarge',concat('−',bind('f.removed')),{tone:'Decrease'})
-   ]}}]
+   children:[{part:'ReviewFile',of:'ChangedFileItem.Primary',variant:rows('files'),each:{of:bind('reviewRows'),as:'f',key:bind('f.path')},props:{
+    kind:bind('f.kind'),path:bind('f.path'),lines:bind('f.lines'),selected:bind('f.selected'),onSelect:event('chooseReview',bind('f.path'))
+   }}]
   }}],
   footer:[onward('ReviewOnward',str('Workbench.SourceControl.View.ShowSelected'),{disabled:none('review')})]
  }),
@@ -394,11 +406,11 @@ const ruleSection=(id:'0'|'1',name:Value,from:'ownRules'|'standardRules',extra:r
  id,name,count:{shown:bind(from+'.rules.length'),total:bind(from+'.total')},expanded:not(from+'.folded'),onToggle:event('foldRules',from),
  ...(extra.length?{extra:nodes(...extra)}:{}),
  empty:nodes(state(from==='ownRules'?'NoOwnRules':'NoStandardRules',choose(equals(from+'.total',0),'Empty','NoResults'),choose(equals(from+'.total',0),str('Workbench.SourceControl.Ignore.NoOwn'),str('Workbench.SourceControl.Ignore.NoMatches')))),
- children:nodes({part:from==='ownRules'?'OwnRule':'StandardRule',of:'ListItem.Compact',each:{of:bind(from+'.rules'),as:'r',key:bind('r.key')},props:{selected:equals('r.key',bind('rule.key')),onSelect:event('chooseRule',bind('r.key'))},
+ children:nodes({part:from==='ownRules'?'OwnRule':'StandardRule',of:'ListItem.Compact',each:{of:bind(from+'.rules'),as:'r',key:bind('r.key')},props:{divided:true,selected:equals('r.key',bind('rule.key')),onSelect:event('chooseRule',bind('r.key'))},
   slots:{title:[text(from==='ownRules'?'OwnRuleText':'StandardRuleText','MonoSmall',bind('r.raw'))]}})
 })
 /** 除外パターン。CRDD の標準は読むだけで、利用者設定だけを追加・削除できる。 */
-const ignore:readonly Placed[]=[
+const ignore:readonly [Placed,...Placed[]]=[
  pane('Rules',str('Workbench.SourceControl.View.Ignore'),{
   header:[filter('RuleFilter','ignore',str('Workbench.SourceControl.Ignore.Filter'),bind('ruleCount.shown'),bind('ruleCount.total')),frame('RuleFold',row,[
    {part:'RuleExpansion',of:'ExpansionControl.Primary',props:{label:str('Workbench.SourceControl.Ignore.Expansion'),onExpand:event('foldAllRules',false),onCollapse:event('foldAllRules',true),
@@ -412,8 +424,7 @@ const ignore:readonly Placed[]=[
  pane('RuleDetail',str('Workbench.SourceControl.Ignore.Detail'),{
   header:[frame('RuleCaption',caption,[strong('RuleTitle',words(bind('ruleSource'))),frame('RuleActions',caption,[
    button('RuleDelete','Danger',str('Standard.Action.Delete'),event('deleteRule'),{when:all('model.edit',present('rule'),not('rule.locked'))}),
-   {value:concat('🔒 ',str('Standard.State.ReadOnly')),when:all(present('rule'),'rule.locked')},
-   widen('Rule')
+   {value:concat('🔒 ',str('Standard.State.ReadOnly')),when:all(present('rule'),'rule.locked')}
   ])])],
   footer:[
    {part:'JudgedPath',of:'TextField.Primary',props:{label:str('Workbench.SourceControl.Ignore.JudgedPath'),placeholder:str('Workbench.SourceControl.Ignore.RelativePath'),value:bind('judging.path'),onChange:event('writePath')}},
@@ -437,7 +448,7 @@ const ignore:readonly Placed[]=[
 ]
 const child=(name:string)=>bind('child.'+name)
 /** サブモジュール。子の版を親の記録と比べる。 */
-const subs:readonly Placed[]=[
+const subs:readonly [Placed,...Placed[]]=[
  pane('Children',str('Workbench.SourceControl.View.Submodules'),{
   header:[
    filter('ChildFilter','subs',str('Workbench.SourceControl.Submodule.Filter'),bind('childRows.length'),bind('childTotal'),{reset:choose(any(present('terms.subs'),present('childState')),event('resetChildren'))}),
@@ -446,12 +457,17 @@ const subs:readonly Placed[]=[
   ],
   children:[{part:'ChildList',of:'List.Primary',props:{label:str('Workbench.SourceControl.View.Submodules')},slots:{
    empty:[state('NoChildren',choose(equals('childTotal',0),'Empty','NoResults'),choose(equals('childTotal',0),str('Workbench.SourceControl.Submodule.Empty'),str('Workbench.SourceControl.Submodule.NoMatches')))],
-   children:[{part:'Child',of:'ListItem.Primary',each:{of:bind('childRows'),as:'c',key:bind('c.name')},props:{title:bind('c.name'),supporting:bind('c.path'),selected:equals('c.name',bind('child.name')),onSelect:event('chooseChild',bind('c.name'))},
-    slots:{trailing:[text('ChildVersion','BodySmall',[words(bind('c.stateName')),words('　'),words(choose(present('c.head'),bind('c.head'),'—'))])]}}]
+   children:[{part:'Child',of:'ListItem.Primary',variant:rows('files'),each:{of:bind('childRows'),as:'c',key:bind('c.name')},props:{title:choose('dense.files',undefined,bind('c.name')),supporting:choose('dense.files',undefined,bind('c.path')),divided:bind('dense.files'),selected:equals('c.name',bind('child.name')),onSelect:event('chooseChild',bind('c.name'))},
+    slots:{
+     children:[{...frame('ChildLine',{Direction:'Horizontal',Align:'Baseline',Gap:'L4',WidthMode:'Fill'},[
+      text('ChildName','BodyMedium',bind('c.name'),{weight:'Medium',lines:'One'}),text('ChildPath','BodySmall',bind('c.path'),{tone:'Secondary',lines:'OneEnd'})
+     ]),when:bind('dense.files')}],
+     trailing:[text('ChildVersion','BodySmall',[words(bind('c.stateName')),words('　'),words(choose(present('c.head'),bind('c.head'),'—'))],{tone:'Secondary'})]
+    }}]
   }}]
  }),
  pane('ChildDetail',str('Workbench.SourceControl.Submodule.Reference'),{
-  header:[frame('ChildCaption',caption,[strong('ChildTitle',words(child('name'))),widen('Child')])],
+  header:[frame('ChildCaption',caption,[subject('ChildTitle',words(child('name')))])],
   children:[frame('ChildText',prose,[
    {group:[
     paragraph('ChildPlace',words(child('path')),words(' · '),words(child('stateName'))),
@@ -467,11 +483,11 @@ const subs:readonly Placed[]=[
      button('ChildFetch','Secondary',str('Workbench.SourceControl.Submodule.Fetch'),event('fetchChild'),{props:{disabled:bind('waiting')}}),
      button('ChildRemove','Danger',str('Workbench.SourceControl.Submodule.RemoveRun'),event('askRemoveChild'),{props:{disabled:any('waiting',present('removal'))}})
     ]),when:bind('model.edit')},
-    {...text('ChildWaiting','BodySmall',str('Workbench.Shared.Waiting'),{tone:'Muted'}),when:all('model.edit','waiting')},
-    {...text('ChildMissing','BodySmall',str('Workbench.SwitchSubmoduleRevision.Missing'),{tone:'Muted'}),when:all('model.edit','child.missing')},
-    {...text('ChildAlignment','BodySmall',bind('alignment'),{tone:'Muted'}),when:all('model.edit',present('alignment'))},
-    {...text('ChildRemoval','BodySmall',bind('removal'),{tone:'Muted'}),when:all('model.edit',present('removal'))},
-    {...text('ChildParent','BodySmall',str('Workbench.SourceControl.Submodule.ParentNote'),{tone:'Muted'})}
+    {...text('ChildWaiting','BodySmall',str('Workbench.Shared.Waiting'),{tone:'Secondary'}),when:all('model.edit','waiting')},
+    {...text('ChildMissing','BodySmall',str('Workbench.SwitchSubmoduleRevision.Missing'),{tone:'Secondary'}),when:all('model.edit','child.missing')},
+    {...text('ChildAlignment','BodySmall',bind('alignment'),{tone:'Secondary'}),when:all('model.edit',present('alignment'))},
+    {...text('ChildRemoval','BodySmall',bind('removal'),{tone:'Secondary'}),when:all('model.edit',present('removal'))},
+    {...text('ChildParent','BodySmall',str('Workbench.SourceControl.Submodule.ParentNote'),{tone:'Secondary'})}
    ],when:present('child')},
    {value:str('Workbench.SourceControl.Submodule.Unselected'),when:not(present('child'))}
   ])]
@@ -524,16 +540,19 @@ export default {
   Readable:{path:'text',version:'text?'},
   Inquiry:[{about:['pattern'],pattern:'text'},{about:['path'],path:'text'}],
   Group:['index','changes','history'],
-  Arranged:{narrow:'boolean',to:'Display'},
+  Arranged:{narrow:'boolean',to:'SplitSwitcher.SplitShown'},
   Position:{workspace:'text',group:'Group?',path:'text?',commit:'text?'},
-  Listing:{files:'FileChange[]',shown:'number',total:'number',active:'text[]',hidden:'number',multi:'boolean',folded:'boolean'},
+  Listing:{files:'FileChange[]',shown:'number',total:'number',active:'text[]',hidden:'number',multi:'boolean'},
   Tally:{shown:'number',total:'number'},
   Terms:{tree:'text',commits:'text',files:'text',review:'text',subs:'text',ignore:'text'},
   Flags:{index:'boolean',changes:'boolean',history:'boolean'},
+  FoldPart:['index','changes','commits','history'],
+  Folded:{index:'boolean',changes:'boolean',commits:'boolean',history:'boolean'},
+  // 行を一段で示すか。
+  Density:{files:'boolean',commits:'boolean'},
   Anchor:{group:'Group',path:'text'},
-  Display:['both','list','detail'],
   Selection:{group:'text',ids:'text[]'},
-  Left:{view:'View',chosen:'Selection?',display:'Display'},
+  Left:{view:'View',chosen:'Selection?',display:'SplitSwitcher.SplitShown'},
   Closed:{ownRules:'boolean',standardRules:'boolean'},
   TermPart:['tree','commits','files','review','subs','ignore'],
   Committing:{draft:'text',open:'boolean',moved:'boolean',ready:'boolean'},
@@ -563,14 +582,14 @@ export default {
   left:{type:'Left[]',state:true,default:[],remember:'memoryId',note:'離れた表示の、選択と見せ方。戻ったときに復元する'},
   anchor:{type:'Anchor?',state:true,resets:['workspace.id'],note:'範囲選択の起点'},
   multi:{type:'Flags',state:true,remember:'memoryId',initial:()=>({index:false,changes:false,history:true}),note:'複数選択にしている一覧'},
-  folded:{type:'Flags',state:true,remember:'memoryId',initial:()=>({index:false,changes:false,history:false})},
+  folded:{type:'Folded',state:true,remember:'memoryId',initial:()=>({index:false,changes:false,commits:false,history:false}),note:'閉じている一覧'},
+  dense:{type:'Density',state:true,remember:'memoryId',initial:({narrow}:Pick<Scope,'narrow'>)=>({files:!narrow,commits:!narrow}),note:'行を一段で示すか。一覧の実際の幅から決める'},
   terms:{type:'Terms',state:true,remember:'memoryId',initial:()=>({tree:'',commits:'',files:'',review:'',subs:'',ignore:''})},
-  arranged:{type:'Arranged',state:true,remember:'memoryId',initial:():Arranged=>({narrow:false,to:'both'}),note:'選んだ見せ方と、選んだときの幅'},
-  display:{type:'Display',note:'いまの見せ方。幅が変わったら、両方を並べる見せ方から始める。幅の変化では選択・入力を保つ',get:({arranged,narrow}:Scope)=>arranged.narrow===narrow?arranged.to:'both'},
+  arranged:{type:'Arranged',state:true,remember:'memoryId',initial:():Arranged=>({narrow:false,to:'Both'}),note:'選んだ見せ方と、選んだときの幅'},
+  display:{type:'SplitSwitcher.SplitShown',note:'いまの見せ方。幅が変わったら、両方を並べる見せ方から始める。幅の変化では選択・入力を保つ',get:({arranged,narrow}:Scope)=>arranged.narrow===narrow?arranged.to:'Both'},
   result:{type:'str',state:true,default:'',resets:['workspace.id'],note:'この画面で行った直前の操作の結果'},
   chosenCommit:{type:'text?',state:true,initial:({workspace,initialPosition:at}:Start)=>at?.workspace===workspace.id?at.commit:undefined,remember:'memoryId'},
   detailOpen:{type:'boolean',state:true,remember:'memoryId',default:true},
-  historyHidden:{type:'boolean',state:true,remember:'memoryId',default:false},
   column:{type:'number',state:true,default:0,remember:'memoryId',note:'狭い幅の履歴で、一覧の側に見せる段（0 は履歴、1 は変更）'},
   origins:{type:'Origin[]',state:true,default:[],remember:'memoryId',note:'狭い幅で、それぞれの段から次へ進んだ元の操作。戻ったときに焦点を戻す'},
   split:{type:'boolean',state:true,remember:'memoryId',default:false},
@@ -599,8 +618,8 @@ export default {
   trackingName:{type:'text',get:({model}:Scope)=>model.source?.tracking??''},
   exchanging:{type:'Exchange?',state:true,resets:['workspace.id'],note:'相手と版を確かめている、取り込みか送信'},
   main:{type:'boolean',get:({workspace}:Scope)=>workspace.kind==='Direct',note:'対象の作業領域が、リポジトリ本体（Direct）か。変更レビューだけは、本体では比べる相手がない'},
-  view:{type:'Display',get:({display,narrow}:Scope)=>narrow&&display==='both'?'list':display,note:'一覧・詳細のどちらを見せるか。狭い幅では片方だけを見せる'},
-  detail:{type:'boolean',get:({display}:Scope)=>display==='detail'},
+  view:{type:'SplitSwitcher.SplitShown',get:({display,narrow}:Scope)=>narrow&&display==='Both'?'First':display,note:'左の一覧（First）・右の詳細（Second）・両方（Both）のどれを見せるか。狭い幅では片方だけを見せる'},
+  detail:{type:'boolean',get:({display}:Scope)=>display==='Second'},
   ready:{type:'boolean',get:({model}:Scope)=>model.status==='ready'},
   log:{type:'boolean',get:({page}:Scope)=>page==='log'},
   shown:{type:'boolean',get:({ready,main,page}:Scope)=>ready&&!(main&&page==='review'),note:'内容を表示できるか。取得が終わっていて、比べる相手がある表示のとき'},
@@ -610,10 +629,10 @@ export default {
   reviewed:{type:'Selection',get:({chosenReviews,model}:Scope)=>chosenReviews??{group:'review',ids:pathsOf(model.review.slice(0,1))}},
   commits:{type:'Commit[]',get:({model,terms}:Scope)=>model.history.filter(c=>matches(c.id+c.title+(c.author??''),terms.commits))},
   current:{type:'Commit?',get:({commits,commitId}:Scope)=>commits.find(c=>c.id===commitId)},
-  index:{type:'Listing',get:({model,terms,picked,multi,folded}:Scope)=>listed(model.index,terms.tree,'index',picked,multi.index,folded.index)},
-  changes:{type:'Listing',get:({model,terms,picked,multi,folded}:Scope)=>listed(model.changes,terms.tree,'changes',picked,multi.changes,folded.changes)},
-  history:{type:'Listing',get:({current,terms,picked,multi,folded}:Scope)=>listed(current?.files??[],terms.files,'history',picked,multi.history,folded.history)},
-  review:{type:'Listing',get:({model,terms,reviewed,batch}:Scope)=>listed(model.review,terms.review,'review',reviewed,batch,false)},
+  index:{type:'Listing',get:({model,terms,picked,multi}:Scope)=>listed(model.index,terms.tree,'index',picked,multi.index)},
+  changes:{type:'Listing',get:({model,terms,picked,multi}:Scope)=>listed(model.changes,terms.tree,'changes',picked,multi.changes)},
+  history:{type:'Listing',get:({current,terms,picked,multi}:Scope)=>listed(current?.files??[],terms.files,'history',picked,multi.history)},
+  review:{type:'Listing',get:({model,terms,reviewed,batch}:Scope)=>listed(model.review,terms.review,'review',reviewed,batch)},
   treeCount:{get:({index,changes}:Scope)=>({shown:index.shown+changes.shown,total:index.total+changes.total})},
   group:{type:'Group',get:({picked}:Scope)=>picked.group as Group,note:'選択中のファイルがある一覧'},
   selectedFiles:{type:'FileChange[]',get:({group,index,changes,history}:Scope)=>{
@@ -624,7 +643,7 @@ export default {
   indexRows:{get:({index}:Scope)=>rowsOf(index)},
   changesRows:{get:({changes}:Scope)=>rowsOf(changes)},
   historyRows:{get:({history}:Scope)=>rowsOf(history)},
-  reviewRows:{get:({review}:Scope)=>rowsOf(review).map((r,i)=>({...r,...changedLines(review.files.slice(i,i+1))}))},
+  reviewRows:{get:({review}:Scope)=>rowsOf(review)},
   stagedLines:{get:({model}:Scope)=>changedLines(model.index),note:'ステージ済みの全体の行数'},
   commitLines:{get:({current}:Scope)=>changedLines(current?.files??[])},
   stagedPaths:{type:'text[]',get:({model}:Scope)=>pathsOf(model.index),note:'確定の前の再確認で示す、ステージ済みの対象'},
@@ -677,25 +696,24 @@ export default {
    if(next===page)return
    const old=left.find(x=>x.view===next)
    // 狭い幅の段は、広い幅の見せ方として覚えない。
-   setLeft([...left.filter(x=>x.view!==page),{view:page,chosen,display:narrow?'both':view}])
+   setLeft([...left.filter(x=>x.view!==page),{view:page,chosen,display:narrow?'Both':view}])
    setAnchor(undefined);setPage(next);setColumn(0);setResult('');setExchanging(undefined);setOrigins([]);setChosen(old?.chosen)
-   arrange(narrow?'list':old?.display??'both')
+   arrange(narrow?'First':old?.display??'Both')
   }},
   focus:{public:true,note:'内容へ焦点を移す。操作した所が消えた後の行き先に使う。取得中など、内容をまだ示せないときは、内容に替わっても残る、上の状態の行へ移す',run:({shown,page,model,step,focusStep,children}:Methods)=>{
    if(shown&&!(page==='review'&&!model.base))focusStep(step)
    else children.StatusArea?.focus()
   }},
-  arrange:{args:['Display'],run:({narrow,setArranged}:Methods,to:Display)=>setArranged({narrow,to})},
-  switchPane:{args:['Display'],note:'広い幅で、一覧と詳細の見せ方を変え、焦点を移す',run:({arrange,focusPane,afterUpdate}:Methods,to:Display)=>{arrange(to);afterUpdate(()=>focusPane(to))}},
+  arrange:{args:['SplitSwitcher.SplitShown'],run:({narrow,setArranged}:Methods,to:Shown)=>setArranged({narrow,to})},
+  uncover:{args:['SplitSwitcher.SplitShown'],note:'広い幅で、その側を隠しているときは、並べた表示へ戻す。入力・結果・焦点を、隠れた側に残さない',run:({narrow,view,arrange}:Methods,side:Shown)=>{if(!narrow&&view!=='Both'&&view!==side)arrange('Both')}},
   switchStep:{args:['number'],note:'狭い幅の段を変え、焦点を移す',run:({log,step,lastStep,setColumn,arrange,focusStep,afterUpdate}:Methods,to:number)=>{
    if(to===step)return
-   setColumn(log&&to>0?1:0);arrange(to===lastStep?'detail':'list');afterUpdate(()=>focusStep(to))
+   setColumn(log&&to>0?1:0);arrange(to===lastStep?'Second':'First');afterUpdate(()=>focusStep(to))
   }},
   advance:{args:['Origin'],note:'狭い幅で次の段へ進む。戻ったときのために、元の操作を覚える',run:({step,lastStep,setOrigins,switchStep}:Methods,origin:Origin)=>{
    if(step>=lastStep)return
    setOrigins(old=>[...old.slice(0,step),origin]);switchStep(step+1)
   }},
-  hideHistory:{args:['boolean'],run:({setHistoryHidden}:Methods,on:boolean)=>setHistoryHidden(on)},
   detachView:{note:'表示・版・選択中の対象を添える。入力と確認は渡さない',run:({page,model,picked,current,log,detach}:Methods)=>{
    const [path]=picked.ids
    detach([
@@ -721,7 +739,11 @@ export default {
    if(!on&&group===of)setChosen({group:of,ids:{index,changes,history}[of].active.slice(0,1)})
   }},
   selectAll:{args:['Group','boolean'],run:({picked,setChosen,index,changes,history}:Methods,of:Group,on:boolean)=>setChosen(bulk(picked,of,pathsOf({index,changes,history}[of].files),on))},
-  foldFiles:{args:['Group','boolean'],run:({setFolded}:Methods,of:Group,on:boolean)=>setFolded(old=>({...old,[of]:!on}))},
+  foldList:{args:['FoldPart','boolean'],note:'上下に並べた一覧を開閉する。両方は閉じず、もう一方が閉じていれば開く',run:({setFolded}:Methods,of:FoldPart,on:boolean)=>setFolded(old=>({...old,[of]:!on,...(on?{}:{[beside[of]]:false})}))},
+  fitLists:{args:['number'],note:'一覧の幅が変わった。行を一段で示せる幅かが変わったときだけ、表示を替える。隠れている間（幅 0）は変えない',run:({dense,setDense}:Methods,width:number)=>{
+   const next=densityOf(width)
+   if(width>0&&(next.files!==dense.files||next.commits!==dense.commits))setDense(next)
+  }},
   dispatch:{args:['Command'],note:'操作を要求し、結果を示す。反映できなければ入力と選択を保つ',run:({model,execute,setResult,setDraft,setComposing,setChosen,afterUpdate,folded,children}:Methods,command:Command)=>{
    if(!model.edit&&command.action!=='refresh')return
    if(!execute(command)){setResult(failed);return}
@@ -771,7 +793,7 @@ export default {
   reportDiff:{args:['DiffViewer.DiffViewerSummary'],run:({setDiff}:Methods,now:DiffViewerSummary)=>setDiff(now)},
   reveal:{args:['text'],note:'差分のファイルを、一覧で示す',run:({group,index,changes,history,setFolded,view,narrow,arrange,focusRow,afterUpdate}:Methods,path:string)=>{
    setFolded(old=>({...old,[group]:false}))
-   if(view==='detail')arrange(narrow?'list':'both')
+   if(view==='Second')arrange(narrow?'First':'Both')
    const at=pathsOf({index,changes,history}[group].files).indexOf(path)
    afterUpdate(()=>focusRow(group,at))
   }},
@@ -782,15 +804,15 @@ export default {
   foldAllRules:{args:['boolean'],run:({setClosed}:Methods,on:boolean)=>setClosed({ownRules:on,standardRules:on})},
   chooseRule:{args:['text'],run:({setChosenRule,narrow,advance}:Methods,key:string)=>{setChosenRule(key);if(narrow)advance({from:'row',list:'rules',key})}},
   deleteRule({model,rule,ask}:Methods){if(rule&&model.edit)ask('DeleteRule',{pattern:rule.raw})},
-  startRule({setWriting,narrow,advance,switchPane}:Methods){setWriting(true);if(narrow)advance({from:'start'});else switchPane('both')},
+  startRule({setWriting,narrow,advance,uncover}:Methods){setWriting(true);if(narrow)advance({from:'start'});else uncover('Second')},
   openRule:{args:['boolean'],run:({setWriting}:Methods,on:boolean)=>setWriting(on)},
   writeRule:{args:['text'],run:({setPattern,setRefusal,inquire}:Methods,pattern:string)=>{setPattern(pattern);setRefusal(undefined);if(pattern)setRefusal(inquire({about:'pattern',pattern}))}},
-  addRule({model,adding,pattern,execute,setResult,setChosenRule,setPattern,setWriting,setJudged,setTerms,setClosed,narrow,arrange,afterUpdate,children}:Methods){
+  addRule({model,adding,pattern,execute,setResult,setChosenRule,setPattern,setWriting,setJudged,setTerms,setClosed,narrow,arrange,uncover,afterUpdate,children}:Methods){
    if(!pattern||adding.error||!model.edit)return
    if(!execute({action:'exclude',pattern})){setResult(failed);return}
    setChosenRule(ruleKey(pattern));setPattern('');setWriting(false);setJudged('')
    setTerms(old=>({...old,ignore:''}));setClosed(old=>({...old,ownRules:false}))
-   if(narrow)arrange('list')
+   if(narrow)arrange('First');else uncover('First')
    afterUpdate(()=>children.RuleList?.focus())
   },
   writePath:{args:['text'],run:({setPath,setJudged}:Methods,value:string)=>{setPath(value);setJudged('')}},
@@ -823,23 +845,20 @@ export default {
   alignChild:{note:'子の版を、親の記録に合わせる',run:({model,child,waiting,alignment,perform}:Methods)=>{if(child&&!child.missing&&!waiting&&!alignment&&child.record!==child.head)perform({do:'switchChild',name:child.name,version:child.record,revision:model.revision})}},
   fetchChild:{note:'子の版を取得する。現在の版は変えない',run:({child,waiting,perform}:Methods)=>{if(child&&!waiting)perform({do:'fetchChild',name:child.name})}},
   askRemoveChild:{run:({model,child,removal,waiting,ask}:Methods)=>{if(child&&!removal&&!waiting)ask('RemoveChild',{name:child.name,path:child.path,revision:model.revision})}},
-  showChild:{public:true,args:['text','text'],note:'加えたか、版を替えた子を選び、結果を示す。置く側が、重ねた画面を閉じた後に使う',run:({page,switchView,setChosenChild,setTerms,setChildState,setResult,narrow,arrange,afterUpdate,children}:Methods,name:string,text:string)=>{
+  showChild:{public:true,args:['text','text'],note:'加えたか、版を替えた子を選び、結果を示す。置く側が、重ねた画面を閉じた後に使う',run:({page,view,left,switchView,setChosenChild,setTerms,setChildState,setResult,narrow,arrange,afterUpdate,children}:Methods,name:string,text:string)=>{
    if(page!=='subs')switchView('subs')
-   setTerms(old=>({...old,subs:''}));setChildState('');setChosenChild(name);setResult(text);if(narrow)arrange('detail')
+   setTerms(old=>({...old,subs:''}));setChildState('');setChosenChild(name);setResult(text)
+   if(narrow)arrange('Second');else if((page==='subs'?view:left.find(x=>x.view==='subs')?.display)==='First')arrange('Both')
    afterUpdate(()=>children.ChildDetail?.focus())
   }},
   showTree:{public:true,note:'作業ツリーの変更を示す。取り込みの後に、置く側が使う。焦点は、置く側が続けて移す',run:({switchView}:Methods)=>switchView('tree')},
   // 焦点。どこへ移すかだけを決め、置いた部品の公開の処理へ頼む。
-  focusPane:{args:['Display'],note:'広い幅で、見せた側の操作へ移す',run:({page,children}:Methods,to:Display)=>{
-   if(to==='detail')({tree:children.TreeWiden,review:children.ReviewWiden,log:children.LogWiden,subs:children.ChildWiden,ignore:children.RuleWiden})[page]?.focus()
-   else children.DetailToggle?.focus()
-  }},
   focusStep:{args:['number'],note:'狭い幅で移った段の、進んだ元の操作・一覧・本文の順に移す。詳細へ進んだときは、その本文へ移す',run:({page,lastStep,origins,focusOrigin,children}:Methods,to:number)=>{
    if(to===lastStep){({tree:children.TreeDiff,review:children.ReviewDiff,log:children.LogDiff,subs:children.ChildDetail,ignore:children.RuleDetail})[page]?.focus();return}
    const origin=origins[to]
    if(origin&&focusOrigin(origin))return
    const list={tree:children.UnstagedList,review:children.ReviewList,log:to?children.CommittedList:children.CommitList,subs:children.ChildList,ignore:children.RuleList}[page]
-   if(!list?.focus())({tree:children.WorkingTree,review:children.ReviewFiles,log:to?children.CommitFilesPane:children.Commits,subs:children.Children,ignore:children.Rules})[page]?.focus()
+   if(!list?.focus())({tree:children.WorkingTree,review:children.ReviewFiles,log:to?children.CommittedFiles:children.Commits,subs:children.Children,ignore:children.Rules})[page]?.focus()
   }},
   focusOrigin:{args:['Origin'],returns:'boolean',note:'元の操作が今もなく、または押せないときは false を返す',run:({page,current,commits,index,changes,history,review,ownRules,standardRules,childRows,focusRow,children}:Methods,origin:Origin)=>{
    if(origin.from!=='row'){
@@ -871,8 +890,8 @@ export default {
    action:choose(equals('args.purpose','SignOut'),str('Workbench.SourceControl.Message.DiscardAndSignOut'),str('Workbench.SourceControl.Message.DiscardAndLeave'))
   })},
   DeleteRule:{key:'K008',note:'利用者が書いた除外パターンを消す前。標準のパターンは消せない',args:{pattern:'text'},events:asked,
-   can:isReady,still:({model}:Scope,{pattern}:Asked<'DeleteRule'>)=>model.ignore.includes(pattern),confirm:({execute,setChosenRule,setJudged,setResult,narrow,afterUpdate,children}:Methods,{pattern}:Asked<'DeleteRule'>)=>{
-    if(execute({action:'include',pattern})){setChosenRule('');setJudged('');afterUpdate(()=>(narrow?children.RuleDetail:children.RuleList)?.focus())}else setResult(failed)
+   can:isReady,still:({model}:Scope,{pattern}:Asked<'DeleteRule'>)=>model.ignore.includes(pattern),confirm:({execute,setChosenRule,setJudged,setResult,narrow,uncover,afterUpdate,children}:Methods,{pattern}:Asked<'DeleteRule'>)=>{
+    if(execute({action:'include',pattern})){setChosenRule('');setJudged('');uncover('First');afterUpdate(()=>(narrow?children.RuleDetail:children.RuleList)?.focus())}else setResult(failed)
    },
    priority:'Normal',composition:lose(str('Workbench.SourceControl.Message.DeleteRule'),str('Workbench.SourceControl.Message.DeleteRuleLoss',{pattern:bind('args.pattern')}),str('Standard.Action.Delete'))},
   DiscardChanges:{key:'K009',note:'手元のファイルの変更を捨てる前',args:aimed,events:asked,
@@ -892,7 +911,7 @@ export default {
    action:str('Workbench.SourceControl.Commit.ConfirmRun'),tone:'Primary',able:all('ready',not('lapsed'),'commit.ready')
   })},
   RemoveChild:{key:'K016',note:'サブモジュールを親から外す前。手元のコピーも消える',args:{name:'text',path:'text',revision:'number'},events:asked,
-   can:isReady,still:({model}:Scope,{name,revision}:Asked<'RemoveChild'>)=>revision===model.revision&&model.subs.some(c=>c.name===name&&!c.dirty&&!c.unsent),confirm:({perform,setChosenChild,afterUpdate,children}:Methods,{name,revision}:Asked<'RemoveChild'>)=>{if(perform({do:'removeChild',name,revision})){setChosenChild(undefined);afterUpdate(()=>children.ChildList?.focus())}},
+   can:isReady,still:({model}:Scope,{name,revision}:Asked<'RemoveChild'>)=>revision===model.revision&&model.subs.some(c=>c.name===name&&!c.dirty&&!c.unsent),confirm:({perform,setChosenChild,uncover,afterUpdate,children}:Methods,{name,revision}:Asked<'RemoveChild'>)=>{if(perform({do:'removeChild',name,revision})){setChosenChild(undefined);uncover('First');afterUpdate(()=>children.ChildList?.focus())}},
    priority:'Normal',composition:lose(str('Workbench.SourceControl.Submodule.Remove'),str('Workbench.SourceControl.Submodule.RemoveLoss',{name:bind('args.name'),path:bind('args.path')}),str('Workbench.SourceControl.Submodule.RemoveRun'))},
   PushCompleted:{key:'K013',note:'プッシュが相手に届いたと確かめられたとき。受け付けただけの間は出さない',args:{scope:'text',branch:'text'},events:{close:{note:'閉じる'}},priority:'Low',duration:6000,common:true,
    composition:{part:'Toast',of:'Toast.Primary',props:{tone:'Success',icon:'check',onClose:event('close')},children:[words(str('Workbench.SourceControl.Message.Pushed',{branch:bind('args.branch')}))]}}
@@ -906,14 +925,9 @@ export default {
       props:{label:str('Workbench.SourceControl.View.Label'),options:views,value:bind('page'),onChange:event('chooseView'),panel:'View'}}],
      actions:[
       button('Back','Secondary',bind('origin'),event('goBack'),{when:present('origin')}),
-      button('HistoryToggle','Secondary',choose('historyHidden',str('Workbench.SourceControl.History.Show'),str('Workbench.SourceControl.History.Hide')),event('hideHistory',not('historyHidden')),{when:all('log','divided',not('narrow'),not('detail'))}),
       iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('refresh')),
-      {group:[
-       {...frame('DetailSpace',{WidthMode:'Fixed',Width:'Semantic.Base.Interactive.Control.Height'},[]),when:bind('detail'),note:'操作を隠しても、ほかの操作の位置を動かさない'},
-       iconButton('DetailToggle',choose(equals('view','both'),'close-detail','open-detail'),choose(equals('view','both'),str('Workbench.SourceControl.View.CloseDetail'),str('Workbench.SourceControl.View.OpenDetail')),
-        event('switchPane',choose(equals('view','both'),'list','both')),{when:not('detail')})
-      ],when:all('divided',not('narrow'))},
-      iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'),{when:not('narrow')})
+      iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'),{when:not('narrow')}),
+      {part:'Shown',of:'SplitSwitcher.Primary',when:all('divided',not('narrow')),props:{first:str('Workbench.SourceControl.View.List'),second:str('Workbench.SourceControl.View.Detail'),value:bind('view'),onChange:event('arrange')}}
      ],
    children:[
     frame('StatusArea',choose('narrow',{Gap:'L4',PaddingBlock:'L2'},{Gap:'L4',PaddingBlockStart:'L1',PaddingBlockEnd:'L7'}),[
@@ -924,9 +938,10 @@ export default {
       {group:[words(bind('model.source.branch')),words(' / .gitignore')],when:all('shown',present('model.source'),on('ignore'))},
       {group:[
        text('Branch','BodyMedium',bind('model.source.branch')),
-       text('Head','BodySmall',str('Workbench.SourceControl.Status.Head',{head:bind('model.source.head'),tracking:choose(present('model.source.tracking'),bind('model.source.tracking'),str('Standard.State.Unset'))}),{tone:'Muted'})
+       text('Head','BodySmall',str('Workbench.SourceControl.Status.Head',{head:bind('model.source.head'),tracking:choose(present('model.source.tracking'),bind('model.source.tracking'),str('Standard.State.Unset'))}),{tone:'Secondary'})
       ],when:all('shown',present('model.source'),on('tree','log','subs'))},
-      frame('Result',{WidthMode:'Fill'},[words(bind('result'))],{role:'Status'}),
+      // 狭い幅では、操作の列に押されて読めなくなるため、結果があるときは読める幅を取り、足りなければ次の行へ回す。
+      frame('Result',choose(all('narrow',present('result')),{WidthMode:'Fill',MinWidth:{value:12,unit:'em'}},{WidthMode:'Fill'}),[words(bind('result'))],{role:'Status'}),
       button('ToTree','Secondary',str('Workbench.SourceControl.Status.ToTree'),event('switchView','tree'),{when:all('ready',on('review'))}),
       {...frame('GitActions',choose('narrow',tight,row),[
        button('Fetch','Secondary',str('Workbench.SourceControl.Operation.Fetch'),event('fetchRemote')),
@@ -936,7 +951,7 @@ export default {
       ],fixed),when:all('shown','model.edit',on('tree','log','subs'))},
       button('StartRule','Primary',concat('＋ ',str('Workbench.SourceControl.Ignore.Start')),event('startRule'),{when:all('shown','model.edit',on('ignore'))})
      ]),
-     {...text('ReadOnly','BodySmall',str('Workbench.Shared.ReadOnly'),{tone:'Muted'}),when:all('ready',not('model.edit'))},
+     {...text('ReadOnly','BodySmall',str('Workbench.Shared.ReadOnly'),{tone:'Secondary'}),when:all('ready',not('model.edit'))},
      exchange,unsettled,merging
     ]),
     state('Unready',byStatus('Loading','Failure','Denied'),unread,

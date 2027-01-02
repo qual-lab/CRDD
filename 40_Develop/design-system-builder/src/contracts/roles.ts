@@ -21,6 +21,8 @@ export type Role = {
   change: string;
   group?: string;
   conditions?: Partial<Record<Choice, unknown>>;
+  /** 付随・装飾にだけ使う色か。読み取りや操作に必要な所には使わないため、文字と図柄の基準で合否を付けない。 */
+  incidental?: true;
 };
 export type Roles = Readonly<Record<string, Role>>;
 export const prefix = "Semantic.Base.";
@@ -95,6 +97,7 @@ export function readBase(
             "group",
             "canvas",
             "backdrop",
+            "incidental",
           ]),
           odd = Object.keys(node).filter(
             (k) =>
@@ -155,6 +158,11 @@ export function readBase(
           wrong(at, "required は theme か brand");
         if ("$value" in node === !!required)
           wrong(at, "$value と required は、どちらか一つだけを書く");
+        if (
+          design.incidental !== undefined &&
+          (design.incidental !== true || type !== "color")
+        )
+          wrong(at, "incidental は色の役割に true で書く");
         const own = design.group ?? group;
         roles[at] = {
           type: expected,
@@ -163,6 +171,7 @@ export function readBase(
           change: (change ?? "") as string,
           ...(typeof own === "string" ? { group: own } : {}),
           ...(conditions ? { conditions } : {}),
+          ...(design.incidental ? { incidental: true as const } : {}),
         };
         owners[at] = from;
         for (const [name, of] of [

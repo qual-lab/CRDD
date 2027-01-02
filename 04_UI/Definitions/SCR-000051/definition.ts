@@ -8,13 +8,13 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:readonly Placed[]):Placed=>({part:id,of:'List.Primary',props:{label},slots:{
  empty:[state(id+'Empty','Empty',empty)],
@@ -50,19 +50,19 @@ const body=stepped(str('Workbench.Function.Service'),str('Workbench.ServiceAvail
  {id:'services',title:str('Workbench.ServiceAvailability.Section.Services'),content:[
   listOf('Services',str('Workbench.ServiceAvailability.Services'),'range.services',str('Workbench.ServiceAvailability.NoServices'),{title:bind('x.label'),overline:bind('x.at'),supporting:bind('x.detail')},[badge('ServiceState',service('x.state'),choose(equals('x.state','Available'),'Success',choose(equals('x.state','Stopped'),'Error','Warning')))]),
   strong('WorksTitle',choose(equals('view','mine'),str('Workbench.ServiceAvailability.MyWorks'),str('Workbench.ServiceAvailability.Works'))),
-  muted('WorksNote',str('Workbench.ServiceAvailability.Works.Note')),
-  {...listOf('Works',str('Workbench.ServiceAvailability.Works.List'),'range.works',str('Workbench.ServiceAvailability.NoWorks'),{title:bind('x.label'),overline:bind('x.id'),supporting:bind('x.detail')},[badge('WorkState',work('x.state'),choose(equals('x.state','CanContinue'),'Success',choose(equals('x.state','Affected'),'Error','Warning')))])}
+  secondary('WorksNote',str('Workbench.ServiceAvailability.Works.Note')),
+  {...listOf('Works',str('Workbench.ServiceAvailability.Works.List'),'range.works',str('Workbench.ServiceAvailability.NoWorks'),{title:bind('x.label'),overline:nodes(text('WorkId','BodyMedium',bind('x.id'),{tone:'Muted'})),supporting:bind('x.detail')},[badge('WorkState',work('x.state'),choose(equals('x.state','CanContinue'),'Success',choose(equals('x.state','Affected'),'Error','Warning')))])}
  ]},
  {id:'stops',title:str('Workbench.ServiceAvailability.Section.Stops'),content:[
   when(equals('range.stops.length',0),paragraph('NoStops',str('Workbench.ServiceAvailability.NoStops'))),
   {part:'StopCard',of:'Container.Card',each:{of:bind('range.stops'),as:'s',key:bind('s.id')},children:[frame('StopBody',stack,[
-   frame('StopHead',row,[strong('StopName',bind('s.label')),badge('StopState',plan('s.state'),choose(equals('s.state','Ended'),'Muted','Warning'))]),
+   frame('StopHead',row,[strong('StopName',bind('s.label')),badge('StopState',plan('s.state'),choose(equals('s.state','Ended'),'Quiet','Warning'))]),
    pairs('StopPairs',pair('StopAt',str('Workbench.ServiceAvailability.Stop.At'),bind('s.at')),pair('StopBy',str('Workbench.ServiceAvailability.Stop.By'),bind('s.by'))),
    pair('StopReception',str('Workbench.ServiceAvailability.Stop.Reception'),bind('s.reception')),
    pair('StopImpact',str('Workbench.ServiceAvailability.Stop.Impact'),bind('s.impact')),
    pair('StopResume',str('Workbench.ServiceAvailability.Stop.Resume'),bind('s.resume'))
   ])]},
-  muted('StopNote',str('Workbench.ServiceAvailability.Stop.Note'))
+  secondary('StopNote',str('Workbench.ServiceAvailability.Stop.Note'))
  ]},
  {id:'elsewhere',title:str('Workbench.ServiceAvailability.Section.Elsewhere'),content:[
   paragraph('ElsewhereNote',str('Workbench.ServiceAvailability.Elsewhere')),

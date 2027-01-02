@@ -1,0 +1,63 @@
+{
+ "page": {
+  "category": "Layout",
+  "path": "Components/SplitSwitcher/split_switcher.html",
+  "viewpoint": "左だけ・両方・右だけを切り替え、境界を動かした配分が、両方に戻したときに戻ることを確かめます。",
+  "format": "interaction"
+ },
+ "types": {"shown": "SplitSwitcher.SplitShown"},
+ "properties": {"shown": "Both"},
+ "composition": {
+  "part": "Area",
+  "of": "Frame.Primary",
+  "appearance": {"Container": {"WidthMode": "Fill", "Gap": "L4"}},
+  "children": [
+   {
+    "part": "Tools",
+    "of": "Frame.Primary",
+    "appearance": {"Container": {"Direction": "Horizontal", "Justify": "End"}},
+    "children": [
+     {
+      "part": "Shown",
+      "of": "SplitSwitcher.Primary",
+      "props": {"first": "資料", "second": "版", "value": {"$": "bind", "path": "shown"}}
+     }
+    ]
+   },
+   {
+    "part": "Sides",
+    "of": "SplitView.Primary",
+    "appearance": {"Container": {"HeightMode": "Fixed", "Height": {"value": 180, "unit": "px"}}},
+    "props": {
+     "regions": [
+      {
+       "name": "資料",
+       "min": 20,
+       "visibility": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "Second"},
+        "to": "Collapsed",
+        "other": "Visible"
+       }
+      },
+      {
+       "name": "版",
+       "min": 20,
+       "visibility": {
+        "$": "choose",
+        "when": {"$": "equals", "of": {"$": "bind", "path": "shown"}, "to": "First"},
+        "to": "Collapsed",
+        "other": "Visible"
+       }
+      }
+     ]
+    },
+    "children": [
+     {"part": "First", "of": "Container.Panel", "props": {"label": "資料"}, "children": [{"value": "展示企画書"}]},
+     {"part": "Second", "of": "Container.Panel", "props": {"label": "版"}, "children": [{"value": "第3版　会場図を差し替え"}]}
+    ]
+   }
+  ]
+ },
+ "options": {"見せ方": {"両方": {"shown": "Both"}, "左だけ": {"shown": "First"}, "右だけ": {"shown": "Second"}}}
+}

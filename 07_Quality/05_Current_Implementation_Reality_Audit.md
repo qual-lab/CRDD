@@ -38,8 +38,8 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 成果物種別: Quality現実照合
 状態: Blocked — Quality Design Review Pending
-進捗: 現行208項目の設計集合を同期。項目の適用整理・局所検証と正式評価を区別し、未観測・OPEN・正式Not Runを残す。全体の現実照合は確定しない
-現在範囲: 13の検証定義が所有する現行208 Local Item。退役した旧候補の保存検査、PA専用検査、旧Task CLIの取消・親喪失、一括試験実行の2項目は履歴のみであり、正式項目の集計には含めない。日付付きの集計・18 Architecture詳細設計領域の照合は履歴として区別する
+進捗: 現行209項目の設計集合を同期。項目の適用整理・局所検証と正式評価を区別し、未観測・OPEN・正式Not Runを残す。全体の現実照合は確定しない
+現在範囲: 13の検証定義が所有する現行209 Local Item。退役した旧候補の保存検査、PA専用検査、旧Task CLIの取消・親喪失、一括試験実行の2項目は履歴のみであり、正式項目の集計には含めない。日付付きの集計・18 Architecture詳細設計領域の照合は履歴として区別する
 維持責任者: Qual-Lab
 
 
@@ -49,7 +49,7 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 | 項目 | 件数 |
 |---|---:|
-| Local Item数 | 208 |
+| Local Item数 | 209 |
 | 内訳 | 現行11 Quality Definitionの正式項目を再計数。167工程入力・172項目は先行版の集合であり、現在の母集合へ流用しない。Source／Test／Evidenceの現在適用は段階6／7で再照合する |
 
 ## 1. 目的

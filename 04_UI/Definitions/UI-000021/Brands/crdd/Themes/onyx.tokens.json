@@ -62,7 +62,7 @@
                 "$value": [
                   {
                     "kind": "solid",
-                    "color": "{Semantic.Base.Structural.Muted.Color}"
+                    "color": "{Semantic.Base.Structural.Secondary.Color}"
                   }
                 ]
               },
@@ -89,7 +89,7 @@
                 "$value": [
                   {
                     "kind": "solid",
-                    "color": "{Semantic.Base.Structural.Muted.Color}"
+                    "color": "{Semantic.Base.Structural.Secondary.Color}"
                   }
                 ]
               }
@@ -99,82 +99,6 @@
       },
       "ExecutionMonitor": {
         "Primary": {
-          "Running": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.5137254901960784,
-                      0.8705882352941177,
-                      0.7529411764705882
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
-          },
-          "Waiting": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.9529411764705882,
-                      0.807843137254902,
-                      0.5647058823529412
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
-          },
-          "RunState": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.5137254901960784,
-                      0.8705882352941177,
-                      0.7529411764705882
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
-          },
-          "WaitState": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.9529411764705882,
-                      0.807843137254902,
-                      0.5647058823529412
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
-          },
           "Border": {
             "Fill": {
               "$type": "fill",

@@ -1,4 +1,4 @@
-import {bind,choose,concat,equals,event,messages,nodes,not,present,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
+import {all,bind,choose,concat,equals,event,messages,nodes,not,present,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
 import type {Asked,Command,DataAndAiUseMethods as Methods,DataAndAiUseScope as Scope} from '@ui/Workbench/screens/SCR-000049'
 type Box=Readonly<Record<string,Value>>
 const words=(value:Value):Placed=>({value})
@@ -9,13 +9,13 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -27,7 +27,6 @@ const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:rea
 }})
 const sections=(id:string,label:Value,identity:Value,list:readonly Readonly<{id:string;title:Str;content:readonly Placed[]}>[]):Placed=>({part:id,of:'SectionNavigation.Primary',identity,appearance:{Container:{HeightMode:'Fill'},Content:{HeightMode:'Fill'}},props:{label,sections:list.map(x=>({id:x.id,title:x.title,content:nodes(frame(id+x.id,{Gap:'L6',WidthMode:'Fill'},x.content))}))}})
 const bare={Content:{Container:{Scroll:'None',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
-const widen:Placed=when(not('narrow'),iconButton('Widen',choose(equals('display','detail'),'split','maximize'),choose(equals('display','detail'),str('Workbench.Shared.ShowBoth'),str('Workbench.Shared.Widen')),event('show',choose(equals('display','detail'),'both','detail'))))
 const back:Placed=when(present('origin'),button('Back',bind('origin'),event('goBack')))
 const refresh:Placed=iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update'))
 const unread=(name:Str):Placed=>{
@@ -45,7 +44,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -57,21 +56,21 @@ const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Ve
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
 const name=str('Workbench.Function.Personal'),ready=equals('model.status','Ready')
 const permission=(path:string)=>choose(equals(path,'Allowed'),str('Workbench.DataAndAiUse.Allowed'),choose(equals(path,'Stopped'),str('Workbench.DataAndAiUse.Stopped'),str('Workbench.DataAndAiUse.Fixed')))
-const permissionTone=(path:string)=>choose(equals(path,'Allowed'),'Success',choose(equals(path,'Stopped'),'Muted','Neutral'))
+const permissionTone=(path:string)=>choose(equals(path,'Allowed'),'Success',choose(equals(path,'Stopped'),'Quiet','Neutral'))
 const listing:Placed={part:'Listing',of:'Container.Panel',props:{label:str('Workbench.DataAndAiUse.List'),memoryId:concat(bind('memoryId'),' Listing')},appearance:{Content:{Container:{Scroll:'Vertical',PaddingBlock:'None',PaddingInline:'None'}}},children:[
  listOf('Uses',str('Workbench.DataAndAiUse.List'),'model.uses',str('Workbench.DataAndAiUse.NoUses'),{title:bind('x.label'),supporting:bind('x.data'),selected:equals('x.id',bind('selectedId')),chevron:bind('narrow'),onSelect:event('choose',bind('x.id'))},[badge('UseState',permission('x.permission'),permissionTone('x.permission'))])
 ]}
 const editor:Placed={...frame('Ask',stack,[
  strong('AskTitle',str('Workbench.DataAndAiUse.Ask.Title')),
- muted('AskNote',str('Workbench.DataAndAiUse.Ask.Note')),
+ secondary('AskNote',str('Workbench.DataAndAiUse.Ask.Note')),
  {part:'AskKind',of:'RadioGroup.Primary',props:{label:str('Workbench.DataAndAiUse.Ask.Kind'),options:[{id:'Correct',label:str('Workbench.DataAndAiUse.Correct')},{id:'Delete',label:str('Workbench.DataAndAiUse.Delete')}],value:bind('kind'),onChange:event('chooseKind')}},
  field('AskText',str('Workbench.DataAndAiUse.Ask.Text'),'TextArea.Primary',{value:bind('body'),rows:4,onChange:event('write'),disabled:present('pending'),invalid:bind('lacks'),error:choose('lacks',str('Workbench.Shared.Required',{name:str('Workbench.DataAndAiUse.Ask.Text')}))},true),
  frame('AskActs',{...row,Justify:'End'},[button('CancelAsk',str('Standard.Action.Cancel'),event('askClose')),button('SendAsk',str('Workbench.DataAndAiUse.Ask.Send'),event('send'),{disabled:present('pending')},'Primary')])
 ]),when:bind('asking')}
 const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbench.DataAndAiUse.Detail'),memoryId:concat(bind('memoryId'),' Detail ',bind('selectedId'))},appearance:bare,slots:{header:[frame('DetailHead',{WidthMode:'Fill',Gap:'L3'},[
- frame('DetailTop',line,[{...badge('DetailState',permission('use.permission'),permissionTone('use.permission')),when:present('use')},widen]),
- when(present('use'),text('DetailTitle','HeadingSmall',bind('use.label'),{role:'Heading2'})),
- unsettled(),outcome
+ frame('DetailTop',line,[{...badge('DetailState',permission('use.permission'),permissionTone('use.permission')),when:present('use')}]),
+ when(present('use'),text('DetailTitle','HeadingSmall',bind('use.label'),{role:'Heading2',tone:'Strong'})),
+ unsettled()
 ])]},children:[{...sections('UseSections',str('Workbench.DataAndAiUse.Sections'),bind('selectedId'),[
  {id:'now',title:str('Workbench.DataAndAiUse.Section.Now'),content:[
   pairs('NowPairs',pair('Data',str('Workbench.DataAndAiUse.Data'),bind('use.data')),pair('To',str('Workbench.DataAndAiUse.To'),bind('use.to')),pair('Seen',str('Workbench.DataAndAiUse.Seen'),bind('use.seen')),pair('Kept',str('Workbench.DataAndAiUse.Kept'),bind('use.kept')),pair('NowAt',str('Workbench.DataAndAiUse.At'),bind('use.at'))),
@@ -82,7 +81,7 @@ const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbe
  {id:'allow',title:str('Workbench.DataAndAiUse.Section.Allow'),content:[
   paragraph('AllowNote',str('Workbench.DataAndAiUse.Allow.Note')),
   pairs('AllowPairs',pair('Continues',str('Workbench.DataAndAiUse.Continues'),bind('use.continues')),pair('Passed',str('Workbench.DataAndAiUse.Passed'),bind('use.passed'))),
-  when(equals('use.permission','Fixed'),muted('AllowFixed',str('Workbench.DataAndAiUse.Allow.Fixed'))),
+  when(equals('use.permission','Fixed'),secondary('AllowFixed',str('Workbench.DataAndAiUse.Allow.Fixed'))),
   when(not(equals('use.permission','Fixed')),frame('AllowActs',row,[button('Change',choose(equals('use.permission','Allowed'),str('Workbench.DataAndAiUse.Stop'),str('Workbench.DataAndAiUse.Allow')),event('askChange'),{disabled:present('pending')})]))
  ]},
  {id:'ask',title:str('Workbench.DataAndAiUse.Section.Ask'),content:[
@@ -110,15 +109,14 @@ export default {
   Kind:['Correct','Delete'],
   Command:[{do:['change'],use:'text',allow:'boolean',revision:'text'},{do:['ask'],use:'text',kind:'Kind',body:'text',revision:'text'},{do:['inquire'],request:'text'}],
   OutcomeStatus:['Done','Refused','Unknown'],
-  Outcome:{status:'OutcomeStatus',text:'text'},
-  Display:['both','detail']
+  Outcome:{status:'OutcomeStatus',text:'text'}
  },
  properties:{
   model:{type:'Model',note:'本人の情報の使われ方。本人にだけ渡し、ほかの利用者の情報は渡さない'},
   origin:{type:'str?',note:'元の画面へ戻る操作の文言'},
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'選択・位置を覚える名前'},
-  display:{type:'Display',state:true,default:'both',remember:'memoryId'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
   chosen:{type:'text?',state:true,remember:'memoryId',note:'選んだ利用目的'},
   step:{type:'number',state:true,default:0,remember:'memoryId',note:'狭い幅で見せる段。0 は一覧、1 は詳細'},
   asking:{type:'boolean',state:true,default:false,resets:['memoryId'],note:'訂正・削除の入力を開いているか'},
@@ -140,33 +138,34 @@ export default {
   goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
-  show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
+  show:{args:['SplitSwitcher.SplitShown'],run:({setDisplay}:Methods,to:Methods['display'])=>setDisplay(to)},
+  reveal:{args:['SplitSwitcher.SplitShown'],note:'広い幅で、その側を隠しているときは、並べた表示へ戻す。入力・結果・焦点を、隠れた側に残さない',run:({narrow,display,setDisplay}:Methods,side:Methods['display'])=>{if(!narrow&&display!=='Both'&&display!==side)setDisplay('Both')}},
   select:{args:['text'],run:({setChosen,setStep,setNotice,clear}:Methods,id:string)=>{clear();setNotice(undefined);setChosen(id);setStep(1)}},
   choose:{args:['text'],run:({selectedId,written,setStep,select,ask}:Methods,id:string)=>{if(id===selectedId)setStep(1);else if(written)ask('Discard',{next:id});else select(id)}},
   turnStep:{args:['number'],note:'一覧へ戻ったときは、開いていた行へ焦点を戻す',run:({model,selectedId,setStep,afterUpdate,children}:Methods,to:number)=>{
    setStep(to>0?1:0)
    if(to<=0)afterUpdate(()=>{const at=model.uses.findIndex(x=>x.id===selectedId);if(at<0||!children.Uses?.focus(at))children.Listing?.focus()})
   }},
-  begin:{note:'入力の欄を開き、入力の欄へ焦点を移す',run:({clear,setAsking,afterUpdate,children}:Methods)=>{clear();setAsking(true);afterUpdate(()=>children.Ask?.focus())}},
+  begin:{note:'入力の欄を開き、入力の欄へ焦点を移す',run:({clear,setAsking,afterUpdate,reveal,children}:Methods)=>{clear();setAsking(true);reveal('Second');afterUpdate(()=>children.Ask?.focus())}},
   chooseKind:{args:['text'],run:({setKind}:Methods,id:string)=>setKind(id==='Delete'?'Delete':'Correct')},
   write:{args:['text'],run:({setBody}:Methods,value:string)=>setBody(value)},
   clear:{run:({setAsking,setKind,setBody,setChecked}:Methods)=>{setAsking(false);setKind('Correct');setBody('');setChecked(false)}},
-  askClose:{note:'入力の欄を閉じ、開いた操作のある詳細へ焦点を戻す',run:({written,clear,ask,afterUpdate,children}:Methods)=>{if(written){ask('Discard',{next:''});return}clear();afterUpdate(()=>children.Detail?.focus())}},
+  askClose:{note:'入力の欄を閉じ、開いた操作のある詳細へ焦点を戻す',run:({written,clear,ask,afterUpdate,reveal,children}:Methods)=>{if(written){ask('Discard',{next:''});return}clear();reveal('Second');afterUpdate(()=>children.Detail?.focus())}},
   send:{run:({model,use,kind,body,setChecked,act}:Methods)=>{setChecked(true);if(use&&body.trim())act({do:'ask',use:use.id,kind,body:body.trim(),revision:model.revision})}},
   askChange:{run:({model,use,pending,ask}:Methods)=>{if(use&&!pending.length&&use.permission!=='Fixed')ask('ConfirmChange',{use:use.id,name:use.label,allow:use.permission!=='Allowed',continues:use.continues,passed:use.passed,revision:model.revision})}},
-  act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない。成立したときだけ、入力を空にする',run:({pending,execute,setNotice,clear,afterUpdate,children}:Methods,command:Command)=>{
+  act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない。成立したときだけ、入力を空にする',run:({pending,execute,setNotice,clear,afterUpdate,reveal,children}:Methods,command:Command)=>{
    if(pending.length)return
    const r=execute(command)
    if(r.status==='Done'&&command.do==='ask')clear()
-   setNotice(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);afterUpdate(()=>children.Detail?.focus())
+   setNotice(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);reveal('Second');afterUpdate(()=>children.Detail?.focus())
   }},
-  inquire:{args:['text'],note:'結果が分からない依頼を照会する。もう一度同じ依頼は出さない',run:({pending,execute,setNotice,clear,afterUpdate,children}:Methods,id:string)=>{
+  inquire:{args:['text'],note:'結果が分からない依頼を照会する。もう一度同じ依頼は出さない',run:({pending,execute,setNotice,clear,afterUpdate,reveal,children}:Methods,id:string)=>{
    const asked=pending.find(x=>x.id===id)?.command.do==='ask',r=execute({do:'inquire',request:id})
    if(r.status==='Done'&&asked)clear()
-   setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);afterUpdate(()=>children.Detail?.focus())
+   setNotice(r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text);reveal('Second');afterUpdate(()=>children.Detail?.focus())
   }},
   update:{note:'取り直す。書きかけの入力は残す',run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
+  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children,display}:Methods)=>((narrow?!step:display==='First')?children.Listing:children.Detail??children.Listing)?.focus()}
  },
  guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
  asking:{resets:['memoryId']},
@@ -185,10 +184,15 @@ export default {
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow')},slots:{
    title:[text('Title','HeadingLarge',name,{lines:'Keep'})],
-   actions:[frame('Tools',{...row,Gap:'L3'},[back,refresh])],
+   actions:[frame('Tools',{...row,Gap:'L3'},[back,refresh,
+    when(all(ready,not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.DataAndAiUse.List'),second:str('Workbench.DataAndAiUse.Detail'),value:bind('display'),onChange:event('show')}})
+   ])],
    children:[
+    // 左右のどちらを隠しても、狭い幅でどちらの段にいても見えるように、結果は分けた領域の外に置く。
+    {...frame('Notices',{...stack,PaddingBlock:'L4',PaddingInline:'L6'},[outcome]),when:all(ready,present('notice'))},
     {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:ready,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
-     {name:str('Workbench.DataAndAiUse.List'),min:30,visibility:choose('narrow','Visible',choose(equals('display','detail'),'Collapsed','Visible'))},{name:str('Workbench.DataAndAiUse.Detail'),min:30}
+     {name:str('Workbench.DataAndAiUse.List'),min:30,visibility:choose(all(not('narrow'),equals('display','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.DataAndAiUse.Detail'),min:30,visibility:choose(all(not('narrow'),equals('display','First')),'Collapsed','Visible')}
     ]},children:[listing,detail]},
     unread(name)
    ]

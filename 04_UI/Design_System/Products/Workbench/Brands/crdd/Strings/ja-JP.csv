@@ -1,6 +1,8 @@
 ﻿"意味ID","所有","仮文言（原文）","訳 ja-JP","状態","意味と使う場面","引数","使う場所"
-"Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ 「opened」でない）"
-"Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ opened）
+"Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem StartToggle props.label（trigger が ""Icon"" かつ disclosure が ""Start""、かつ 「opened」でない）
+CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon"" かつ disclosure が ""End""、かつ 「opened」でない）"
+"Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem StartToggle props.label（trigger が ""Icon"" かつ disclosure が ""Start""、かつ opened）
+CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon"" かつ disclosure が ""End""、かつ opened）
 CMP-000100 Toast Close props.label
 UI-000021 Workbench CloseProfile value（access.stage が ""Start"" または access.stage が ""Work"" かつ profile がある）
 SCR-000021 ソース管理 RuleAddClose value（shown かつ page が ""ignore""、かつ adding.open）
@@ -127,7 +129,15 @@ SCR-000052 移行の照合 Refresh props.label
 SCR-000053 環境の閉鎖と引き渡し Refresh props.label"
 "Standard.Action.OpenInNewTab","UI-000024","別タブで開く","","未翻訳（仮文言）","今の表示を別のタブに開く操作。Link の補足は Link.OpensNewTab","","SCR-000021 ソース管理 Detach props.label（「narrow」でない）
 SCR-000024 サマリー Detach props.label（「narrow」でない）
-SCR-000029 ファイル Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）"
+SCR-000025 計画と作業 Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000026 トピック Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000027 宿題一覧・詳細 Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000028 会議 Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000029 ファイル Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000030 リポジトリ管理 Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000031 作業領域管理 Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000032 ユーザー管理 Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000033 設定 Detach props.label（model.status が ""Ready"" かつ 「narrow」でない）"
 "Standard.Action.ClearFilter","UI-000024","絞り込みを解除","","未翻訳（仮文言）","検索語と条件をまとめて戻す操作。選択は変えない。戻した後に選択した項目まで移る操作は Dependency.ClearFilterAndFocus","","CMP-000070 FilterBar Reset value（reset がある）"
 "Standard.Action.Manage","UI-000024","{name}を管理","","未翻訳（仮文言）","対象の登録や設定を行う画面へ移る操作","{name} text 例 リポジトリ 管理する対象の名前","CMP-000010 Select ManageItem value（manage がある）"
 "Standard.Action.ExpandAll","UI-000024","すべて展開","","未翻訳（仮文言）","並んだ項目をすべて開く操作","","CMP-000085 ExpansionControl Expand props.label（variant が ""Primary""）"
@@ -198,7 +208,10 @@ CMP-000098 Count Label value（「mode が ""Selected""」でない）"
 "Standard.Navigation.CommonActions","UI-000024","共通の操作","","未翻訳（仮文言）","画面の上端の帯の読み上げ名","","CMP-000067 TitleBar label の既定値"
 "Standard.Navigation.Functions","UI-000024","機能","","未翻訳（仮文言）","製品の機能を選ぶ案内の読み上げ名","","CMP-000067 TitleBar menuLabel（「functions.label がある」でない）
 CMP-000068 FunctionBar label の既定値"
-"Standard.Layout.ShownRegion","UI-000024","表示する領域","","未翻訳（仮文言）","狭い幅で、見せる領域を選ぶ切替の名前","","CMP-000092 SplitView Tabs props.label（switched）"
+"Standard.Layout.ShownRegion","UI-000024","表示する領域","","未翻訳（仮文言）","見せる領域を選ぶ切替の名前","","CMP-000092 SplitView Tabs props.label（switched）
+CMP-000103 SplitSwitcher Choices props.label"
+"Standard.Layout.OnlyRegion","UI-000024","{name}のみ表示","","未翻訳（仮文言）","左右に並べた領域の、片方だけを見せる選択肢の名前","{name} text 例 一覧 見せる領域の名前","CMP-000103 SplitSwitcher Choices props.options.label"
+"Standard.Layout.SideBySide","UI-000024","左右に並べる","","未翻訳（仮文言）","左右の領域を両方見せる選択肢の名前","","CMP-000103 SplitSwitcher Choices props.options.label"
 "Standard.Layout.Contents","UI-000024","{name}の内容","","未翻訳（仮文言）","スクロールする本文の読み上げ名","{name} text 例 変更ファイル 面の名前","CMP-000061 Container Content props.label（「pressable」でない、かつ label がある）
 CMP-000096 SectionNavigation Content props.label"
 "Standard.Layout.RegionWidth","UI-000024","{name}の幅","","未翻訳（仮文言）","領域の境を動かして幅を変える操作の名前","{name} text 例 一覧 境の直前の領域の名前","CMP-000092 SplitView ColumnSplitter props.label（pane.edge がある かつ along が ""Width""）"
@@ -464,6 +477,7 @@ SCR-000021 ソース管理 chooseView"
 "Workbench.SourceControl.View.Review","UI-000021","変更レビュー","","未翻訳（仮文言）","共通祖先からのコミット済みの変更を読む表示の名前","","SCR-000021 ソース管理 Views props.options.label
 SCR-000021 ソース管理 chooseView"
 "Workbench.SourceControl.View.History","UI-000021","コミット履歴","","未翻訳（仮文言）","コミットの一覧と内容を読む表示の名前","","SCR-000021 ソース管理 Views props.options.label
+SCR-000021 ソース管理 CommitsTitle value（shown かつ log）
 SCR-000021 ソース管理 chooseView"
 "Workbench.SourceControl.View.Submodules","UI-000021","サブモジュール","","未翻訳（仮文言）","子のリポジトリの版を扱う表示と、その一覧の名前。変更ファイルの種別は Change.Submodule","","SCR-000021 ソース管理 Views props.options.label
 SCR-000021 ソース管理 Children props.label（shown かつ page が ""subs""）
@@ -473,26 +487,18 @@ SCR-000021 ソース管理 chooseView"
 SCR-000021 ソース管理 Rules props.label（shown かつ page が ""ignore""）
 SCR-000021 ソース管理 RuleList props.label（shown かつ page が ""ignore""）
 SCR-000021 ソース管理 chooseView"
-"Workbench.SourceControl.View.CloseDetail","UI-000021","詳細を閉じる","","未翻訳（仮文言）","一覧だけを見せる操作","","SCR-000021 ソース管理 DetailToggle props.label（divided かつ 「narrow」でない、かつ 「detail」でない、かつ view が ""both""）"
-"Workbench.SourceControl.View.OpenDetail","UI-000021","詳細を開く","","未翻訳（仮文言）","一覧と詳細を並べる操作","","SCR-000021 ソース管理 DetailToggle props.label（divided かつ 「narrow」でない、かつ 「detail」でない、かつ 「view が ""both""」でない）"
-"Workbench.SourceControl.View.WidenDetail","UI-000021","詳細を全幅で表示","","未翻訳（仮文言）","一覧を隠して詳細を広げる操作。倍率を合わせる「全体表示」とは違う","","SCR-000021 ソース管理 TreeWiden props.label（shown かつ page が ""tree""、かつ 「narrow」でない、かつ 「detail」でない）
-SCR-000021 ソース管理 ReviewWiden props.label（shown かつ page が ""review"" かつ model.base がある、かつ 「narrow」でない、かつ 「detail」でない）
-SCR-000021 ソース管理 LogWiden props.label（shown かつ log、かつ 「narrow」でない、かつ 「detail」でない）
-SCR-000021 ソース管理 ChildWiden props.label（shown かつ page が ""subs""、かつ 「narrow」でない、かつ 「detail」でない）
-SCR-000021 ソース管理 RuleWiden props.label（shown かつ page が ""ignore""、かつ 「narrow」でない、かつ 「detail」でない）"
-"Workbench.SourceControl.View.RestoreSplit","UI-000021","分割に戻す","","未翻訳（仮文言）","広げた詳細を、一覧と並べた表示へ戻す操作","","SCR-000021 ソース管理 TreeWiden props.label（shown かつ page が ""tree""、かつ 「narrow」でない、かつ detail）
-SCR-000021 ソース管理 ReviewWiden props.label（shown かつ page が ""review"" かつ model.base がある、かつ 「narrow」でない、かつ detail）
-SCR-000021 ソース管理 LogWiden props.label（shown かつ log、かつ 「narrow」でない、かつ detail）
-SCR-000021 ソース管理 ChildWiden props.label（shown かつ page が ""subs""、かつ 「narrow」でない、かつ detail）
-SCR-000021 ソース管理 RuleWiden props.label（shown かつ page が ""ignore""、かつ 「narrow」でない、かつ detail）"
-"Workbench.SourceControl.View.List","UI-000021","一覧","","未翻訳（仮文言）","一覧の領域の名前。狭い幅で戻る操作の名前にも使う","","SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
+"Workbench.SourceControl.View.List","UI-000021","一覧","","未翻訳（仮文言）","一覧の領域の名前。狭い幅で戻る操作の名前にも使う","","SCR-000021 ソース管理 Shown props.first（divided かつ 「narrow」でない）
+SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
 SCR-000021 ソース管理 Review props.regions.name（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 History props.regions.name（shown かつ log、かつ 「narrow」でない）
+SCR-000021 ソース管理 LogLists props.label（shown かつ log）
 SCR-000021 ソース管理 Subs props.regions.name（shown かつ page が ""subs""）
 SCR-000021 ソース管理 Ignore props.regions.name（shown かつ page が ""ignore""）"
 "Workbench.SourceControl.View.ShowSelected","UI-000021","選択した差分を見る","","未翻訳（仮文言）","狭い幅で、選択を変えずに差分へ進む操作","","SCR-000021 ソース管理 ReviewOnward value（shown かつ page が ""review"" かつ model.base がある、かつ narrow）"
 "Workbench.SourceControl.View.ToCommit","UI-000021","差分・コミットへ","","未翻訳（仮文言）","狭い幅の作業ツリーで、選んだ差分とコミットの入力へ進む操作","","SCR-000021 ソース管理 TreeOnward value（shown かつ page が ""tree""、かつ narrow）"
-"Workbench.SourceControl.View.ToCommitDetail","UI-000021","コミットの説明・差分へ","","未翻訳（仮文言）","狭い幅のコミット履歴で、選択を変えずに、コミットの説明と差分へ進む操作","","SCR-000021 ソース管理 LogOnward value（shown かつ log、かつ narrow）"
-"Workbench.SourceControl.View.Detail","UI-000021","詳細","","未翻訳（仮文言）","詳細の領域の名前。狭い幅の移動の読み上げにも使う","","SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
+"Workbench.SourceControl.View.ToCommitDetail","UI-000021","コミットの説明・差分へ","","未翻訳（仮文言）","狭い幅のコミット履歴で、選択を変えずに、コミットの説明と差分へ進む操作","","SCR-000021 ソース管理 LogOnward value（shown かつ log、かつ narrow かつ step が 1）"
+"Workbench.SourceControl.View.Detail","UI-000021","詳細","","未翻訳（仮文言）","詳細の領域の名前。狭い幅の移動の読み上げにも使う","","SCR-000021 ソース管理 Shown props.second（divided かつ 「narrow」でない）
+SCR-000021 ソース管理 Tree props.regions.name（shown かつ page が ""tree""）
 SCR-000021 ソース管理 Review props.regions.name（shown かつ page が ""review"" かつ model.base がある）
 SCR-000021 ソース管理 Subs props.regions.name（shown かつ page が ""subs""）
 SCR-000021 ソース管理 Ignore props.regions.name（shown かつ page が ""ignore""）"
@@ -507,9 +513,9 @@ SCR-000021 ソース管理 Ignore props.regions.name（shown かつ page が ""i
 "Workbench.SourceControl.Change.Files","UI-000021","変更ファイル","","未翻訳（仮文言）","変更のあるファイルの一覧と領域の名前","","SCR-000021 ソース管理 ReviewFiles props.label（shown かつ page が ""review"" かつ model.base がある）
 SCR-000021 ソース管理 ReviewTitle value（shown かつ page が ""review"" かつ model.base がある）
 SCR-000021 ソース管理 ReviewList props.label（shown かつ page が ""review"" かつ model.base がある）
-SCR-000021 ソース管理 History props.regions.name（shown かつ log）
-SCR-000021 ソース管理 CommitFilesPane props.label（shown かつ log）
-SCR-000021 ソース管理 FilesTitle value（shown かつ log）
+SCR-000021 ソース管理 History props.regions.name（shown かつ log、かつ narrow）
+SCR-000021 ソース管理 LogSplit props.regions.name（shown かつ log）
+SCR-000021 ソース管理 CommittedFilesTitle value（shown かつ log）
 SCR-000021 ソース管理 CommittedList props.label（shown かつ log）"
 "Workbench.SourceControl.Change.Contents","UI-000021","変更内容","","未翻訳（仮文言）","差分の見出し。比べる両側の名前を示せないとき","","SCR-000021 ソース管理 ReviewBandName value（shown かつ page が ""review"" かつ model.base がある）
 SCR-000021 ソース管理 LogBandName value（shown かつ log、かつ 「current.parent がある」でない）"
@@ -523,8 +529,9 @@ SCR-000021 ソース管理 UnstagedList props.label（shown かつ page が ""tr
 "Workbench.SourceControl.Change.HeadToStage","UI-000021","HEAD → ステージ","","未翻訳（仮文言）","差分の見出し。最後のコミットとステージを比べている","","SCR-000021 ソース管理 TreeBandName value（shown かつ page が ""tree""、かつ group が ""index""）"
 "Workbench.SourceControl.Change.StageToTree","UI-000021","ステージ → 作業ツリー","","未翻訳（仮文言）","差分の見出し。ステージと手元のファイルを比べている","","SCR-000021 ソース管理 TreeBandName value（shown かつ page が ""tree""、かつ 「group が ""index""」でない）"
 "Workbench.SourceControl.Change.FilterTree","UI-000021","ステージ済み・未ステージのファイル名・パス","","未翻訳（仮文言）","検索欄の名前。作業ツリーの両方の一覧を絞り込む","","SCR-000021 ソース管理 TreeFilter props.label（shown かつ page が ""tree""）"
-"Workbench.SourceControl.Change.FilterCommitFiles","UI-000021","このコミットのファイル名・パス","","未翻訳（仮文言）","検索欄の名前。選んだコミットの変更ファイルを絞り込む","","SCR-000021 ソース管理 FileFilter props.label（shown かつ log）"
-"Workbench.SourceControl.Change.FilterReview","UI-000021","ファイル名・パス","","未翻訳（仮文言）","検索欄の名前。変更レビューのファイルを絞り込む","","SCR-000021 ソース管理 ReviewFilter props.label（shown かつ page が ""review"" かつ model.base がある）"
+"Workbench.SourceControl.Change.FilterCommitFiles","UI-000021","このコミットのファイル名・パス","","未翻訳（仮文言）","検索欄の名前。選んだコミットの変更ファイルを絞り込む","","SCR-000021 ソース管理 FileFilterInput props.label（shown かつ log）"
+"Workbench.SourceControl.Change.FilterReview","UI-000021","ファイル名・パス","","未翻訳（仮文言）","検索欄の名前。変更レビューのファイルを絞り込む。コミットの変更ファイルでは、欄の中の文に使う","","SCR-000021 ソース管理 ReviewFilter props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 FileFilterInput props.placeholder（shown かつ log）"
 "Workbench.SourceControl.Change.HiddenFiles","UI-000021","表示 {shown} / {total} 件　非表示の選択 {hidden} 件（操作対象外）","","未翻訳（仮文言）","検索で隠れたファイルがあるときの案内。隠れた選択は操作の対象にならない","{shown} number 例 2
 {total} number 例 5
 {hidden} number 例 1","SCR-000021 ソース管理 StagedHiddenText value（shown かつ page が ""tree""、かつ 「index.shown が index.total」でない）
@@ -581,17 +588,13 @@ SCR-000021 ソース管理 CommitMessage props.placeholder（shown かつ page �
 "Workbench.SourceControl.Commit.Run","UI-000021","コミットする","","未翻訳（仮文言）","ステージ済みの変更をコミットとして確定する操作","","SCR-000021 ソース管理 CommitRun value（shown かつ page が ""tree""、かつ commit.open、かつ 「commit.moved」でない）"
 "Workbench.SourceControl.Commit.Recheck","UI-000021","対象を再確認","","未翻訳（仮文言）","コミットの前に、変わった対象を確かめる操作","","SCR-000021 ソース管理 CommitRun value（shown かつ page が ""tree""、かつ commit.open、かつ commit.moved）"
 "Workbench.SourceControl.Commit.ConfirmRun","UI-000021","この内容で確定","","未翻訳（仮文言）","再確認で示した対象でコミットする操作","","SCR-000021 ソース管理 RecheckCommitRun value（request.kind が ""Workbench.SourceControl.RecheckCommit""）"
-"Workbench.SourceControl.History.Commits","UI-000021","コミット","","未翻訳（仮文言）","コミットの一覧と、その領域の名前","","SCR-000021 ソース管理 Commits props.label（shown かつ log）
-SCR-000021 ソース管理 CommitsTitle value（shown かつ log）
-SCR-000021 ソース管理 CommitList props.label（shown かつ log）"
+"Workbench.SourceControl.History.Commits","UI-000021","コミット","","未翻訳（仮文言）","コミットの一覧と、その領域の名前","","SCR-000021 ソース管理 CommitList props.label（shown かつ log）"
 "Workbench.SourceControl.History.Detail","UI-000021","コミット詳細","","未翻訳（仮文言）","選んだコミットの説明の見出し","","SCR-000021 ソース管理 CommitDetail props.title（shown かつ log、かつ current がある）"
 "Workbench.SourceControl.History.FileCount","UI-000021","変更全体 {count} ファイル","","未翻訳（仮文言）","選んだコミットの変更ファイルの総数","{count} number 例 8","SCR-000021 ソース管理 CommitFiles value（shown かつ log、かつ current がある）"
-"Workbench.SourceControl.History.Filter","UI-000021","件名・ID・作成者","","未翻訳（仮文言）","検索欄の名前。コミットを絞り込む","","SCR-000021 ソース管理 CommitFilter props.label（shown かつ log）"
+"Workbench.SourceControl.History.Filter","UI-000021","件名・ID・作成者","","未翻訳（仮文言）","検索欄の名前。コミットを絞り込む","","SCR-000021 ソース管理 CommitFilterInput props.label（shown かつ log）"
 "Workbench.SourceControl.History.NoMatches","UI-000021","条件に一致するコミットはありません。","","未翻訳（仮文言）","コミットはあるが、検索に合うものがないとき","","SCR-000021 ソース管理 NoCommits props.message（shown かつ log、かつ model.history がある）"
 "Workbench.SourceControl.History.Empty","UI-000021","コミットがありません。","","未翻訳（仮文言）","履歴に一件もコミットがないとき","","SCR-000021 ソース管理 NoCommits props.message（shown かつ log、かつ 「model.history がある」でない）"
-"Workbench.SourceControl.History.Show","UI-000021","履歴を表示","","未翻訳（仮文言）","隠したコミットの一覧を見せる操作","","SCR-000021 ソース管理 HistoryToggle value（log かつ divided かつ 「narrow」でない かつ 「detail」でない、かつ historyHidden）"
-"Workbench.SourceControl.History.Hide","UI-000021","履歴を閉じる","","未翻訳（仮文言）","コミットの一覧を隠す操作","","SCR-000021 ソース管理 HistoryToggle value（log かつ divided かつ 「narrow」でない かつ 「detail」でない、かつ 「historyHidden」でない）"
-"Workbench.SourceControl.History.StepCommits","UI-000021","履歴","","未翻訳（仮文言）","コミットの一覧の領域の名前。狭い幅で戻る操作の名前にも使う","","SCR-000021 ソース管理 History props.regions.name（shown かつ log）"
+"Workbench.SourceControl.History.StepCommits","UI-000021","履歴","","未翻訳（仮文言）","コミットの一覧の領域の名前。狭い幅で戻る操作の名前にも使う","","SCR-000021 ソース管理 LogSplit props.regions.name（shown かつ log）"
 "Workbench.SourceControl.History.StepDiff","UI-000021","差分","","未翻訳（仮文言）","差分の領域の名前","","SCR-000021 ソース管理 History props.regions.name（shown かつ log）"
 "Workbench.SourceControl.Submodule.State","UI-000021","状態","","未翻訳（仮文言）","サブモジュールの一覧を状態で絞り込む欄の名前","","SCR-000021 ソース管理 ChildState props.label（shown かつ page が ""subs""）"
 "Workbench.SourceControl.Submodule.AllStates","UI-000021","すべて","","未翻訳（仮文言）","状態で絞り込まない選択肢","","SCR-000021 ソース管理 childStates"
@@ -845,9 +848,11 @@ SCR-000034 プロフィール SessionTitleText value（shared）"
 "Workbench.Profile.SignOut","UI-000021","ログアウト","","未翻訳（仮文言）","共有環境の利用を終える操作","","UI-000021 Workbench RecoverySignOut value（access.stage が ""Recovery""）
 SCR-000034 プロフィール SignOut value（shared、かつ 「signingOut」でない）"
 "Workbench.Profile.SigningOut","UI-000021","ログアウトしています","","未翻訳（仮文言）","ログアウトの結果を待っている間の、操作の表示","","SCR-000034 プロフィール SignOut value（shared、かつ signingOut）"
-"Workbench.Summary.Now","UI-000021","現在の状況","","未翻訳（仮文言）","左の領域の名前。概要・要約・判断待ち・宿題","","SCR-000024 サマリー Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Summary.Now","UI-000021","現在の状況","","未翻訳（仮文言）","左の領域の名前。概要・要約・判断待ち・宿題","","SCR-000024 サマリー Shown props.first（「narrow」でない かつ model.status が ""Ready""）
+SCR-000024 サマリー Sides props.regions.name（model.status が ""Ready""）
 SCR-000024 サマリー Now props.label（model.status が ""Ready""）"
-"Workbench.Summary.Plan","UI-000021","計画","","未翻訳（仮文言）","右の領域の名前と、狭い幅で計画へ移る操作","","SCR-000024 サマリー Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Summary.Plan","UI-000021","計画","","未翻訳（仮文言）","右の領域の名前と、狭い幅で計画へ移る操作","","SCR-000024 サマリー Shown props.second（「narrow」でない かつ model.status が ""Ready""）
+SCR-000024 サマリー Sides props.regions.name（model.status が ""Ready""）
 SCR-000024 サマリー Plan props.label（model.status が ""Ready""）"
 "Workbench.Summary.About","UI-000021","概要","","未翻訳（仮文言）","案件の名前と目的の節","","SCR-000024 サマリー About props.label（model.status が ""Ready""）
 SCR-000024 サマリー AboutTitle value（model.status が ""Ready""）
@@ -887,10 +892,6 @@ SCR-000024 サマリー HomeworkCountsToday value（model.status が ""Ready""�
 "Workbench.Summary.Refreshed","UI-000021","更新しました","","未翻訳（仮文言）","更新できたとき","","SCR-000024 サマリー update"
 "Workbench.Summary.RefreshFailed","UI-000021","更新できませんでした。前回の表示を残しています","","未翻訳（仮文言）","更新に失敗したとき","","SCR-000024 サマリー update"
 "Workbench.Summary.Compare","UI-000021","案件を比較","","未翻訳（仮文言）","案件比較の画面へ進む","","SCR-000024 サマリー Compare value"
-"Workbench.Summary.ShowNow","UI-000021","現在の状況を広げる","","未翻訳（仮文言）","左だけを見せる","","SCR-000024 サマリー ShowNow props.label（「narrow」でない かつ model.status が ""Ready""、かつ 「display が ""now""」でない）"
-"Workbench.Summary.ShowPlan","UI-000021","計画を広げる","","未翻訳（仮文言）","右だけを見せる","","SCR-000024 サマリー ShowPlan props.label（「narrow」でない かつ model.status が ""Ready""、かつ 「display が ""plan""」でない）"
-"Workbench.Summary.ShowBoth","UI-000021","左右に並べる","","未翻訳（仮文言）","両方を見せる見せ方に戻す","","SCR-000024 サマリー ShowNow props.label（「narrow」でない かつ model.status が ""Ready""、かつ display が ""now""）
-SCR-000024 サマリー ShowPlan props.label（「narrow」でない かつ model.status が ""Ready""、かつ display が ""plan""）"
 "Workbench.Summary.Milestone","UI-000021","推進中のマイルストーン","","未翻訳（仮文言）","計画の先頭の節","","SCR-000024 サマリー Milestone props.label（model.status が ""Ready""）
 SCR-000024 サマリー MilestoneTitle value（model.status が ""Ready""）"
 "Workbench.Summary.OpenMilestone","UI-000021","計画と作業で開く","","未翻訳（仮文言）","マイルストーンの詳しい画面へ進む","","SCR-000024 サマリー MilestoneOpen value（model.status が ""Ready""、かつ model.plan.status が ""Ready"" かつ milestone がある）"
@@ -929,8 +930,6 @@ SCR-000024 サマリー BreakdownStates props.label（model.status が ""Ready""
 "Workbench.Summary.BreakdownScope","UI-000021","このマイルストーンの中","","未翻訳（仮文言）","内訳を数えた範囲","","SCR-000024 サマリー BreakdownScope value（model.status が ""Ready""、かつ model.plan.status が ""Ready"" かつ milestone がある）"
 "Workbench.Summary.AllTasks","UI-000021","全 {count}件","","未翻訳（仮文言）","内訳の全件を開く操作","{count} number 例 30","SCR-000024 サマリー BreakdownAll value（model.status が ""Ready""、かつ model.plan.status が ""Ready"" かつ milestone がある）"
 "Workbench.Summary.Tasks","UI-000021","件","","未翻訳（仮文言）","内訳の図の単位","","SCR-000024 サマリー BreakdownChart props.unit（model.status が ""Ready""、かつ model.plan.status が ""Ready"" かつ milestone がある）"
-"Workbench.Summary.StateCount","UI-000021","{state} {count}","","未翻訳（仮文言）","状態と件数。選ぶとその条件の一覧へ進む","{state} text 例 :判断待ち
-{count} number 例 2","SCR-000024 サマリー BreakdownState value（model.status が ""Ready""、かつ model.plan.status が ""Ready"" かつ milestone がある）"
 "Workbench.Summary.Loading","UI-000021","サマリーを取得しています","","未翻訳（仮文言）","取得を待つ間","","SCR-000024 サマリー Unread props.message（「model.status が ""Ready""」でない、かつ model.status が ""Loading""）"
 "Workbench.Summary.Failure","UI-000021","サマリーを取得できませんでした","","未翻訳（仮文言）","取得できないとき","","SCR-000024 サマリー Unread props.message（「model.status が ""Ready""」でない、かつ 「model.status が ""Loading""」でない、かつ model.status が ""Failure""）"
 "Workbench.Summary.FailureAdvice","UI-000021","接続を確かめて、もう一度更新してください","","未翻訳（仮文言）","取得できないときの次の行動","","SCR-000024 サマリー Unread props.description（「model.status が ""Ready""」でない、かつ model.status が ""Failure""）"
@@ -948,14 +947,16 @@ SCR-000042 案件の比較 Unread props.message の引数 name（「model.status
 "Workbench.Files.Mark.Changed","UI-000021","変更あり","","未翻訳（仮文言）","確定する対象に入れていない変更があるファイル","","SCR-000029 ファイル rows"
 "Workbench.Files.Mark.Both","UI-000021","一部ステージ済み","","未翻訳（仮文言）","ステージ済みと未ステージの両方の変更があるファイル","","SCR-000029 ファイル rows"
 "Workbench.Files.Mark.Untracked","UI-000021","未追跡","","未翻訳（仮文言）","版の管理に入っていないファイル","","SCR-000029 ファイル rows"
-"Workbench.Files.TreeRegion","UI-000021","ファイルの一覧","","未翻訳（仮文言）","左の、ツリーの領域の名前","","SCR-000029 ファイル Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Files.TreeRegion","UI-000021","ファイルの一覧","","未翻訳（仮文言）","左の、ツリーの領域の名前","","SCR-000029 ファイル Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000029 ファイル Sides props.regions.name（model.status が ""Ready""）
 SCR-000029 ファイル Listing props.label（model.status が ""Ready""）
 SCR-000029 ファイル Tree props.label（model.status が ""Ready""）"
 "Workbench.Files.LoadRest","UI-000021","続きを読み込む（{loaded} / {total} 件）","","未翻訳（仮文言）","一つのフォルダーの残りの項目を読み込む行","{loaded} number 例 50
 {total} number 例 128","SCR-000029 ファイル RowRest value（model.status が ""Ready""、かつ n.kind が ""Rest""）"
 "Workbench.Files.NoMatch","UI-000021","取得済みの範囲に、一致するファイルはありません","","未翻訳（仮文言）","絞り込みで一件も残らないとき","","SCR-000029 ファイル NoMatch props.message（model.status が ""Ready""、かつ query）"
 "Workbench.Files.NoFile","UI-000021","ファイルはありません","","未翻訳（仮文言）","作業領域に読めるファイルがないとき","","SCR-000029 ファイル NoMatch props.message（model.status が ""Ready""、かつ 「query」でない）"
-"Workbench.Files.ReaderRegion","UI-000021","ファイルの内容","","未翻訳（仮文言）","右の、本文の領域の名前","","SCR-000029 ファイル Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Files.ReaderRegion","UI-000021","ファイルの内容","","未翻訳（仮文言）","右の、本文の領域の名前","","SCR-000029 ファイル Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000029 ファイル Sides props.regions.name（model.status が ""Ready""）
 SCR-000029 ファイル Reader props.label（model.status が ""Ready""）"
 "Workbench.Files.Previous","UI-000021","前のファイルへ戻る","","未翻訳（仮文言）","この画面で開いた順に、一つ前のファイルへ戻る操作","","SCR-000029 ファイル Previous props.label（model.status が ""Ready""）"
 "Workbench.Files.Next","UI-000021","次のファイルへ進む","","未翻訳（仮文言）","戻った後に、もう一度次のファイルへ進む操作","","SCR-000029 ファイル Next props.label（model.status が ""Ready""）"
@@ -996,28 +997,6 @@ SCR-000029 ファイル unreadable"
 "Workbench.Files.Failure","UI-000021","ファイルの一覧を取得できませんでした","","未翻訳（仮文言）","一覧を取得できないとき","","SCR-000029 ファイル Unread props.message（「model.status が ""Ready""」でない、かつ 「model.status が ""Loading""」でない、かつ model.status が ""Failure""）"
 "Workbench.Files.NoPermission","UI-000021","この作業領域のファイルを読む権限がありません","","未翻訳（仮文言）","一覧を読む権限がないとき","","SCR-000029 ファイル Unread props.message（「model.status が ""Ready""」でない、かつ 「model.status が ""Loading""」でない、かつ 「model.status が ""Failure""」でない）"
 "Workbench.Files.UnreadAdvice","UI-000021","ファイルがないこととは区別しています。使用先と権限を確かめて、更新してください","","未翻訳（仮文言）","一覧を読めないときの案内","","SCR-000029 ファイル Unread props.description（「model.status が ""Ready""」でない、かつ 「model.status が ""Loading""」でない）"
-"Workbench.Shared.Widen","UI-000021","詳細を広げる","","未翻訳（仮文言）","詳細だけを見せる操作","","SCR-000026 トピック Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000027 宿題一覧・詳細 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000028 会議 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000030 リポジトリ管理 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000031 作業領域管理 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000032 ユーザー管理 Widen props.label（model.status が ""Ready"" かつ view が ""users""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000033 設定 Widen props.label（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000042 案件の比較 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000049 自分のデータと依頼 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000050 外部送信の確認と結果 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）
-SCR-000052 移行の照合 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）"
-"Workbench.Shared.ShowBoth","UI-000021","左右に並べる","","未翻訳（仮文言）","一覧と詳細を並べる操作","","SCR-000026 トピック Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000027 宿題一覧・詳細 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000028 会議 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000030 リポジトリ管理 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000031 作業領域管理 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000032 ユーザー管理 Widen props.label（model.status が ""Ready"" かつ view が ""users""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000033 設定 Widen props.label（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000042 案件の比較 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000049 自分のデータと依頼 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000050 外部送信の確認と結果 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）
-SCR-000052 移行の照合 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）"
 "Workbench.Shared.Loading","UI-000021","{name}を取得しています","","未翻訳（仮文言）","取得を待つ間","{name} text 例 トピック","SCR-000026 トピック Unread props.message（「model.status が ""Ready""」でない、かつ model.status が ""Loading""）
 SCR-000027 宿題一覧・詳細 Unread props.message（「model.status が ""Ready""」でない、かつ model.status が ""Loading""）
 SCR-000028 会議 Unread props.message（「model.status が ""Ready""」でない、かつ model.status が ""Loading""）
@@ -1462,7 +1441,8 @@ SCR-000026 トピック assignees"
 "Workbench.Topics.Progress.None","UI-000021","未着手","","未翻訳（仮文言）","まだ報告がない宿題","","SCR-000026 トピック homework"
 "Workbench.Topics.Progress.Confirmed","UI-000021","確認済み","","未翻訳（仮文言）","最新の報告を依頼者が確認した宿題","","SCR-000026 トピック homework"
 "Workbench.Topics.Progress.Reported","UI-000021","確認待ち","","未翻訳（仮文言）","最新の報告を依頼者がまだ確認していない宿題","","SCR-000026 トピック homework"
-"Workbench.Topics.List","UI-000021","トピックの一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000026 トピック Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Topics.List","UI-000021","トピックの一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000026 トピック Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000026 トピック Sides props.regions.name（model.status が ""Ready""）
 SCR-000026 トピック Listing props.label（model.status が ""Ready""）
 SCR-000026 トピック Topics props.label（model.status が ""Ready""）"
 "Workbench.Topics.NoMatch","UI-000021","条件に合うトピックはありません","","未翻訳（仮文言）","絞り込みで0件のとき","","SCR-000026 トピック NoTopics props.message（model.status が ""Ready""、かつ filtered）"
@@ -1554,7 +1534,8 @@ SCR-000026 トピック Links props.label（model.status が ""Ready""、かつ 
 "Workbench.Topics.Care.Homework","UI-000021","関係する宿題","","未翻訳（仮文言）","削除の影響","","SCR-000026 トピック CareHomeworkLabel value（model.status が ""Ready""、かつ topic がある かつ 「form がある」でない）"
 "Workbench.Topics.Care.Decisions","UI-000021","関係する決定事項","","未翻訳（仮文言）","削除の影響","","SCR-000026 トピック CareDecisionsLabel value（model.status が ""Ready""、かつ topic がある かつ 「form がある」でない）"
 "Workbench.Topics.Care.Meetings","UI-000021","関係する会議","","未翻訳（仮文言）","削除の影響","","SCR-000026 トピック CareMeetingsLabel value（model.status が ""Ready""、かつ topic がある かつ 「form がある」でない）"
-"Workbench.Topics.Detail","UI-000021","トピックの詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000026 トピック Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Topics.Detail","UI-000021","トピックの詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000026 トピック Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000026 トピック Sides props.regions.name（model.status が ""Ready""）
 SCR-000026 トピック Detail props.label（model.status が ""Ready""）"
 "Workbench.Topics.Decide","UI-000021","判断を記録","","未翻訳（仮文言）","判断待ちのトピックに決定を残す操作","","SCR-000026 トピック Decide value（model.status が ""Ready""、かつ model.permitted.write かつ topic がある かつ 「form がある」でない、かつ topic.state が ""Waiting"" かつ topic.owner が model.me）
 SCR-000026 トピック formTitle"
@@ -1655,7 +1636,8 @@ SCR-000036 会議登録 CarryNote value"
 "Workbench.Meetings.Progress.None","UI-000021","未着手","","未翻訳（仮文言）","まだ報告がない宿題","","SCR-000028 会議 carried"
 "Workbench.Meetings.Progress.Confirmed","UI-000021","確認済み","","未翻訳（仮文言）","最新の報告を依頼者が確認した宿題","","SCR-000028 会議 carried"
 "Workbench.Meetings.Progress.Reported","UI-000021","確認待ち","","未翻訳（仮文言）","最新の報告を依頼者がまだ確認していない宿題","","SCR-000028 会議 carried"
-"Workbench.Meetings.List","UI-000021","会議の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000028 会議 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Meetings.List","UI-000021","会議の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000028 会議 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000028 会議 Sides props.regions.name（model.status が ""Ready""）
 SCR-000028 会議 Listing props.label（model.status が ""Ready""）
 SCR-000028 会議 Meetings props.label（model.status が ""Ready""、かつ 「shown.length が 0」でない）"
 "Workbench.Meetings.NoMatch","UI-000021","条件に合う会議はありません","","未翻訳（仮文言）","絞り込みで0件のとき","","SCR-000028 会議 NoMeetings props.message（model.status が ""Ready""、かつ shown.length が 0、かつ filtered）"
@@ -1705,7 +1687,8 @@ SCR-000028 会議 Refs props.label（model.status が ""Ready""、かつ meeting
 "Workbench.Meetings.Care.Records","UI-000021","この会議を出所とする記録","","未翻訳（仮文言）","削除の影響","","SCR-000028 会議 CareRecordsLabel value（model.status が ""Ready""、かつ meeting がある かつ 「form がある」でない）"
 "Workbench.Meetings.Care.Homework","UI-000021","この会議を出所とする宿題","","未翻訳（仮文言）","削除の影響","","SCR-000028 会議 CareHomeworkLabel value（model.status が ""Ready""、かつ meeting がある かつ 「form がある」でない）"
 "Workbench.Meetings.Care.Meetings","UI-000021","ここから引き継いだ会議","","未翻訳（仮文言）","削除の影響","","SCR-000028 会議 CareMeetingsLabel value（model.status が ""Ready""、かつ meeting がある かつ 「form がある」でない）"
-"Workbench.Meetings.Detail","UI-000021","会議の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000028 会議 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Meetings.Detail","UI-000021","会議の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000028 会議 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000028 会議 Sides props.regions.name（model.status が ""Ready""）
 SCR-000028 会議 Detail props.label（model.status が ""Ready""）"
 "Workbench.Meetings.Edit","UI-000021","議事録を編集","","未翻訳（仮文言）","会議の内容を直す操作","","SCR-000028 会議 Edit value（model.status が ""Ready""、かつ model.permitted.write かつ meeting がある かつ 「meeting.legacy」でない かつ 「form がある」でない）
 SCR-000028 会議 formTitle"
@@ -1788,7 +1771,8 @@ SCR-000030 リポジトリ管理 rightLabel"
 "Workbench.RepositoryManagement.Link.Linked","UI-000021","連携済み","","未翻訳（仮文言）","Gitホストとの連携の状態","","SCR-000030 リポジトリ管理 linkLabel"
 "Workbench.RepositoryManagement.Link.Unlinked","UI-000021","未連携","","未翻訳（仮文言）","Gitホストとの連携の状態","","SCR-000030 リポジトリ管理 linkLabel"
 "Workbench.RepositoryManagement.Link.Unknown","UI-000021","確認できません","","未翻訳（仮文言）","Gitホストとの連携の状態","","SCR-000030 リポジトリ管理 linkLabel"
-"Workbench.RepositoryManagement.List","UI-000021","リポジトリの一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000030 リポジトリ管理 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.RepositoryManagement.List","UI-000021","リポジトリの一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000030 リポジトリ管理 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000030 リポジトリ管理 Sides props.regions.name（model.status が ""Ready""）
 SCR-000030 リポジトリ管理 Listing props.label（model.status が ""Ready""）
 SCR-000030 リポジトリ管理 Repositories props.label（model.status が ""Ready""、かつ 「shown.length が 0」でない）"
 "Workbench.RepositoryManagement.Using","UI-000021","使用中","","未翻訳（仮文言）","いま使っている対象の印","","SCR-000030 リポジトリ管理 Using value（model.status が ""Ready""、かつ 「shown.length が 0」でない、かつ x.using）
@@ -1835,12 +1819,14 @@ SCR-000037 既存リポジトリの登録 FoundOriginLabel value（place があ�
 "Workbench.RepositoryManagement.Unregister.Confirm","UI-000021","確認のため、登録ID「{id}」を入力","","未翻訳（仮文言）","対象を取り違えないための欄","{id} text 例 atlas","SCR-000030 リポジトリ管理 UnregisterIdField props.label（model.status が ""Ready""、かつ repository がある、かつ model.edit かつ running が 0 かつ 「pending がある」でない）
 SCR-000030 リポジトリ管理 UnregisterId props.label（model.status が ""Ready""、かつ repository がある、かつ model.edit かつ running が 0 かつ 「pending がある」でない）"
 "Workbench.RepositoryManagement.Unregister","UI-000021","登録を解除","","未翻訳（仮文言）","登録を外す操作","","SCR-000030 リポジトリ管理 Unregister value（model.status が ""Ready""、かつ repository がある、かつ model.edit かつ running が 0 かつ 「pending がある」でない）"
-"Workbench.RepositoryManagement.Detail","UI-000021","リポジトリの詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000030 リポジトリ管理 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.RepositoryManagement.Detail","UI-000021","リポジトリの詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000030 リポジトリ管理 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000030 リポジトリ管理 Sides props.regions.name（model.status が ""Ready""）
 SCR-000030 リポジトリ管理 Detail props.label（model.status が ""Ready""）"
 "Workbench.RepositoryManagement.Unselected","UI-000021","左の一覧から、リポジトリを選んでください","","未翻訳（仮文言）","何も選んでいないとき","","SCR-000030 リポジトリ管理 NoRepository props.message（model.status が ""Ready""、かつ 「repository がある」でない、かつ selectedId が """"）"
 "Workbench.RepositoryManagement.Create","UI-000021","既存リポジトリを登録","","未翻訳（仮文言）","登録の画面を開く操作","","SCR-000030 リポジトリ管理 Create value（model.status が ""Ready"" かつ model.edit）"
 "Workbench.RepositoryManagement.Search","UI-000021","登録ID・名前・場所で検索","","未翻訳（仮文言）","検索の欄","","SCR-000030 リポジトリ管理 Filter props.label（model.status が ""Ready"" かつ 「narrow」でない または step が 0）"
-"Workbench.WorkspaceManagement.List","UI-000021","作業領域の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000031 作業領域管理 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.WorkspaceManagement.List","UI-000021","作業領域の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000031 作業領域管理 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000031 作業領域管理 Sides props.regions.name（model.status が ""Ready""）
 SCR-000031 作業領域管理 Listing props.label（model.status が ""Ready""）
 SCR-000031 作業領域管理 Workspaces props.label（model.status が ""Ready""、かつ 「shown.length が 0」でない）"
 "Workbench.WorkspaceManagement.Removing","UI-000021","削除の途中","","未翻訳（仮文言）","削除が途中で止まった作業領域の印","","SCR-000031 作業領域管理 Removing value（model.status が ""Ready""、かつ 「shown.length が 0」でない、かつ x.state が ""Removing""）"
@@ -1900,7 +1886,8 @@ SCR-000038 Isolation 追加 NewName props.label
 SCR-000038 Isolation 追加 problems
 SCR-000038 Isolation 追加 save"
 "Workbench.WorkspaceManagement.Rename.Save","UI-000021","保存する","","未翻訳（仮文言）","表示名を保存する操作","","SCR-000031 作業領域管理 SaveName value（model.status が ""Ready""、かつ renaming）"
-"Workbench.WorkspaceManagement.Detail","UI-000021","作業領域の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000031 作業領域管理 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.WorkspaceManagement.Detail","UI-000021","作業領域の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000031 作業領域管理 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000031 作業領域管理 Sides props.regions.name（model.status が ""Ready""）
 SCR-000031 作業領域管理 Detail props.label（model.status が ""Ready""）"
 "Workbench.WorkspaceManagement.Use","UI-000021","この作業領域を使う","","未翻訳（仮文言）","使用先を切り替える操作","","SCR-000031 作業領域管理 Use value（model.status が ""Ready""、かつ space がある かつ 「renaming」でない、かつ 「using」でない かつ usable）"
 "Workbench.WorkspaceManagement.Unselected","UI-000021","左の一覧から、作業領域を選んでください","","未翻訳（仮文言）","何も選んでいないとき","","SCR-000031 作業領域管理 NoWorkspace props.message（model.status が ""Ready""、かつ 「space がある」でない、かつ selectedKey が """"）"
@@ -2152,15 +2139,19 @@ SCR-000025 計画と作業 openLanes の初期値"
 SCR-000025 計画と作業 lanes"
 "Workbench.PlanAndWork.View.Hierarchy","UI-000021","階層","","未翻訳（仮文言）","マイルストーン・目標・タスクの木の見方","","SCR-000025 計画と作業 Views props.options.label
 SCR-000025 計画と作業 Hierarchy props.label（model.status が ""Ready""、かつ view が ""hierarchy""）
+SCR-000025 計画と作業 view の初期値
 SCR-000025 計画と作業 changeView"
 "Workbench.PlanAndWork.View.Schedule","UI-000021","日程","","未翻訳（仮文言）","日付の軸に並べた見方","","SCR-000025 計画と作業 Views props.options.label
 SCR-000025 計画と作業 Schedule props.label（model.status が ""Ready""、かつ view が ""schedule""）
+SCR-000025 計画と作業 view の初期値
 SCR-000025 計画と作業 changeView"
 "Workbench.PlanAndWork.View.Board","UI-000021","ボード","","未翻訳（仮文言）","状態の列に分けた見方","","SCR-000025 計画と作業 Views props.options.label
 SCR-000025 計画と作業 Lanes props.label（model.status が ""Ready""、かつ view が ""board""）
+SCR-000025 計画と作業 view の初期値
 SCR-000025 計画と作業 changeView"
 "Workbench.PlanAndWork.View.Dependency","UI-000021","依存関係","","未翻訳（仮文言）","前後の関係を線で結んだ見方","","SCR-000025 計画と作業 Views props.options.label
 SCR-000025 計画と作業 Links props.label（model.status が ""Ready""、かつ view が ""dependency""）
+SCR-000025 計画と作業 view の初期値
 SCR-000025 計画と作業 changeView"
 "Workbench.PlanAndWork.NoMatch","UI-000021","条件に合う作業はありません","","未翻訳（仮文言）","絞り込みで0件のとき","","SCR-000025 計画と作業 NoMatch props.message（model.status が ""Ready""、かつ view が ""hierarchy""）
 SCR-000025 計画と作業 NoDates props.message（model.status が ""Ready""、かつ view が ""schedule""）
@@ -2188,7 +2179,8 @@ SCR-000025 計画と作業 FormDue props.label（form がある、かつ 「form
 "Workbench.PlanAndWork.Mark.Milestone","UI-000021","予定日","","未翻訳（仮文言）","節目の印の読み上げ名","","SCR-000025 計画と作業 Schedule props.kinds.milestone（model.status が ""Ready""、かつ view が ""schedule""）
 SCR-000025 計画と作業 MilestoneDueLabel value（model.status が ""Ready""、かつ milestone がある）"
 "Workbench.PlanAndWork.Lane.Empty","UI-000021","この状態の作業はありません","","未翻訳（仮文言）","列が0件のとき","","SCR-000025 計画と作業 LaneEmpty props.message（model.status が ""Ready""、かつ view が ""board""）"
-"Workbench.PlanAndWork.List","UI-000021","作業の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000025 計画と作業 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.PlanAndWork.List","UI-000021","作業の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000025 計画と作業 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000025 計画と作業 Sides props.regions.name（model.status が ""Ready""）
 SCR-000025 計画と作業 HierarchyPane props.label（model.status が ""Ready""、かつ view が ""hierarchy""）
 SCR-000025 計画と作業 SchedulePane props.label（model.status が ""Ready""、かつ view が ""schedule""）
 SCR-000025 計画と作業 BoardPane props.label（model.status が ""Ready""、かつ view が ""board""）
@@ -2327,13 +2319,12 @@ SCR-000025 計画と作業 CancelRunRun value（request.kind が ""Workbench.Pla
 "Workbench.PlanAndWork.Section.Products","UI-000021","成果物","","未翻訳（仮文言）","タスクの成果物の節","","SCR-000025 計画と作業 TaskSections props.sections.title（model.status が ""Ready""、かつ task がある）
 SCR-000025 計画と作業 Products props.label（model.status が ""Ready""、かつ task がある）"
 "Workbench.PlanAndWork.NoProducts","UI-000021","成果物はまだありません","","未翻訳（仮文言）","成果物が0件のとき","","SCR-000025 計画と作業 ProductsEmpty props.message（model.status が ""Ready""、かつ task がある）"
-"Workbench.PlanAndWork.Detail","UI-000021","作業の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000025 計画と作業 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.PlanAndWork.Detail","UI-000021","作業の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000025 計画と作業 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000025 計画と作業 Sides props.regions.name（model.status が ""Ready""）
 SCR-000025 計画と作業 Detail props.label（model.status が ""Ready""）"
 "Workbench.PlanAndWork.Edit","UI-000021","編集","","未翻訳（仮文言）","目標・タスクの定義を直す操作","","SCR-000025 計画と作業 Edit value（model.status が ""Ready""、かつ model.permitted.execute かつ revisable）"
 "Workbench.PlanAndWork.Reschedule","UI-000021","期限を見直す","","未翻訳（仮文言）","予定日・期限を変える操作","","SCR-000025 計画と作業 Reschedule value（model.status が ""Ready""、かつ model.permitted.execute かつ subject がある かつ 「settled」でない）
 SCR-000025 計画と作業 FormDialog props.title（form がある、かつ 「form が ""create""」でない、かつ 「form が ""edit""」でない）"
-"Workbench.PlanAndWork.ShowBoth","UI-000021","左右に並べる","","未翻訳（仮文言）","一覧と詳細を並べる操作","","SCR-000025 計画と作業 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ display が ""detail""）"
-"Workbench.PlanAndWork.Widen","UI-000021","詳細を広げる","","未翻訳（仮文言）","詳細だけを見せる操作","","SCR-000025 計画と作業 Widen props.label（model.status が ""Ready""、かつ 「narrow」でない、かつ 「display が ""detail""」でない）"
 "Workbench.PlanAndWork.Unselected","UI-000021","左の一覧から、作業を選んでください","","未翻訳（仮文言）","何も選んでいないとき","","SCR-000025 計画と作業 NoSubject props.message（model.status が ""Ready""、かつ 「subject がある」でない、かつ selectedId が """"）"
 "Workbench.PlanAndWork.Missing","UI-000021","{id} は見つかりません","","未翻訳（仮文言）","渡された対象が一覧にないとき","{id} text 例 TSK-000184","SCR-000025 計画と作業 NoSubject props.message（model.status が ""Ready""、かつ 「subject がある」でない、かつ 「selectedId が """"」でない）"
 "Workbench.PlanAndWork.MissingAdvice","UI-000021","削除されたか、見る権限がなくなっています","","未翻訳（仮文言）","対象がないときの説明","","SCR-000025 計画と作業 NoSubject props.description（model.status が ""Ready""、かつ 「subject がある」でない、かつ 「selectedId が """"」でない）"
@@ -2427,7 +2418,8 @@ SCR-000027 宿題一覧・詳細 owner
 SCR-000027 宿題一覧・詳細 due
 SCR-000027 宿題一覧・詳細 condition
 SCR-000027 宿題一覧・詳細 assignees"
-"Workbench.Homework.List","UI-000021","宿題の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000027 宿題一覧・詳細 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Homework.List","UI-000021","宿題の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000027 宿題一覧・詳細 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000027 宿題一覧・詳細 Sides props.regions.name（model.status が ""Ready""）
 SCR-000027 宿題一覧・詳細 Listing props.label（model.status が ""Ready""）
 SCR-000027 宿題一覧・詳細 Homework props.label（model.status が ""Ready""、かつ 「shown.length が 0」でない）"
 "Workbench.Homework.NoMatch","UI-000021","条件に合う宿題はありません","","未翻訳（仮文言）","絞り込みで0件のとき","","SCR-000027 宿題一覧・詳細 NoHomework props.message（model.status が ""Ready""、かつ shown.length が 0、かつ filtered）"
@@ -2479,7 +2471,8 @@ SCR-000027 宿題一覧・詳細 NewSource props.label（model.status が ""Read
 "Workbench.Homework.Section.Meetings","UI-000021","関連会議","","未翻訳（仮文言）","この宿題を扱った会議の節","","SCR-000027 宿題一覧・詳細 HomeworkSections props.sections.title（model.status が ""Ready""、かつ action がある かつ 「form がある」でない）
 SCR-000027 宿題一覧・詳細 Meetings props.label（model.status が ""Ready""、かつ action がある かつ 「form がある」でない）"
 "Workbench.Homework.NoMeetings","UI-000021","関連する会議はありません","","未翻訳（仮文言）","会議が0件のとき","","SCR-000027 宿題一覧・詳細 MeetingsEmpty props.message（model.status が ""Ready""、かつ action がある かつ 「form がある」でない）"
-"Workbench.Homework.Detail","UI-000021","宿題の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000027 宿題一覧・詳細 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.Homework.Detail","UI-000021","宿題の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000027 宿題一覧・詳細 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000027 宿題一覧・詳細 Sides props.regions.name（model.status が ""Ready""）
 SCR-000027 宿題一覧・詳細 Detail props.label（model.status が ""Ready""）"
 "Workbench.Homework.Report.Add","UI-000021","報告を追加","","未翻訳（仮文言）","担当者が進み具合を知らせる操作","","SCR-000027 宿題一覧・詳細 AddReport value（model.status が ""Ready""、かつ action がある かつ 「form がある」でない、かつ reportable）
 SCR-000027 宿題一覧・詳細 formTitle"
@@ -2711,11 +2704,14 @@ SCR-000048 管理権限を引き受ける Body props.label（model.status が ""
 SCR-000048 管理権限を引き受ける Unread props.message の引数 name（「model.status が ""Ready""」でない、かつ model.status が ""Loading""）
 SCR-000048 管理権限を引き受ける Unread props.message の引数 name（「model.status が ""Ready""」でない、かつ 「model.status が ""Loading""」でない、かつ model.status が ""Failure""）
 SCR-000048 管理権限を引き受ける Unread props.message の引数 name（「model.status が ""Ready""」でない、かつ 「model.status が ""Loading""」でない、かつ 「model.status が ""Failure""」でない）"
-"Workbench.UserManagement.View.Users","UI-000021","利用者","","未翻訳（仮文言）","見方の名前","","SCR-000032 ユーザー管理 Views props.options.label（model.status が ""Ready""）"
+"Workbench.UserManagement.View.Users","UI-000021","利用者","","未翻訳（仮文言）","見方の名前","","SCR-000032 ユーザー管理 Views props.options.label（model.status が ""Ready""）
+SCR-000032 ユーザー管理 view の初期値"
 "Workbench.UserManagement.View.Approvers","UI-000021","承認者の事前指定","","未翻訳（仮文言）","見方の名前","","SCR-000032 ユーザー管理 Views props.options.label（model.status が ""Ready""）
-SCR-000032 ユーザー管理 Approvers props.label（model.status が ""Ready""、かつ view が ""approvers""）"
+SCR-000032 ユーザー管理 Approvers props.label（model.status が ""Ready""、かつ view が ""approvers""）
+SCR-000032 ユーザー管理 view の初期値"
 "Workbench.UserManagement.View.Records","UI-000021","手続きと操作記録","","未翻訳（仮文言）","見方の名前","","SCR-000032 ユーザー管理 Views props.options.label（model.status が ""Ready""）
-SCR-000032 ユーザー管理 History props.label（model.status が ""Ready""、かつ view が ""records""）"
+SCR-000032 ユーザー管理 History props.label（model.status が ""Ready""、かつ view が ""records""）
+SCR-000032 ユーザー管理 view の初期値"
 "Workbench.UserManagement.Role.Administrator","UI-000021","管理者","","未翻訳（仮文言）","役割の名前","","SCR-000032 ユーザー管理 UserItem props.overline（model.status が ""Ready"" かつ view が ""users""、かつ 「shown.length が 0」でない、かつ x.role が ""Administrator""）
 SCR-000032 ユーザー管理 UserRoleValue value（model.status が ""Ready"" かつ view が ""users""、かつ user がある かつ mode が ""none""、かつ user.role が ""Administrator""）
 SCR-000032 ユーザー管理 ConfirmRegistrationLoss value の引数 role（request.kind が ""Workbench.UserManagement.ConfirmRegistration""、かつ request.args.act が ""Register""、かつ request.args.role が ""Administrator""）
@@ -2756,7 +2752,8 @@ SCR-000032 ユーザー管理 stateTerms"
 "Workbench.UserManagement.Changed","UI-000021","確認の間に、対象か権限が変わりました。何も変えていません。最新の状態を確かめてください。","","未翻訳（仮文言）","確認の後に対象が変わったとき","","SCR-000032 ユーザー管理 run
 SCR-000032 ユーザー管理 ConfirmRegistration の confirm
 SCR-000032 ユーザー管理 ConfirmRole の confirm"
-"Workbench.UserManagement.List","UI-000021","利用者の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000032 ユーザー管理 Sides props.regions.name（model.status が ""Ready"" かつ view が ""users""）
+"Workbench.UserManagement.List","UI-000021","利用者の一覧","","未翻訳（仮文言）","左の領域の名前","","SCR-000032 ユーザー管理 Shown props.first（model.status が ""Ready"" かつ view が ""users"" かつ 「narrow」でない）
+SCR-000032 ユーザー管理 Sides props.regions.name（model.status が ""Ready"" かつ view が ""users""）
 SCR-000032 ユーザー管理 Listing props.label（model.status が ""Ready"" かつ view が ""users""）
 SCR-000032 ユーザー管理 Users props.label（model.status が ""Ready"" かつ view が ""users""、かつ 「shown.length が 0」でない）"
 "Workbench.UserManagement.NoMatch","UI-000021","条件に合う利用者はいません","","未翻訳（仮文言）","絞り込みで0件のとき","","SCR-000032 ユーザー管理 NoUsers props.message（model.status が ""Ready"" かつ view が ""users""、かつ shown.length が 0、かつ filtered）"
@@ -2817,7 +2814,8 @@ SCR-000032 ユーザー管理 submit"
 SCR-000032 ユーザー管理 SaveApprovers value（model.status が ""Ready""、かつ view が ""approvers""、かつ mode が ""approvers""）"
 "Workbench.UserManagement.Register.Run","UI-000021","登録する","","未翻訳（仮文言）","登録を確定する操作","","SCR-000032 ユーザー管理 Submit value（model.status が ""Ready"" かつ view が ""users""、かつ mode が ""edit"" または mode が ""register""、かつ 「mode が ""edit""」でない）
 SCR-000032 ユーザー管理 ConfirmRegistrationRun value（request.kind が ""Workbench.UserManagement.ConfirmRegistration""、かつ request.args.act が ""Register""）"
-"Workbench.UserManagement.Detail","UI-000021","利用者の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000032 ユーザー管理 Sides props.regions.name（model.status が ""Ready"" かつ view が ""users""）
+"Workbench.UserManagement.Detail","UI-000021","利用者の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000032 ユーザー管理 Shown props.second（model.status が ""Ready"" かつ view が ""users"" かつ 「narrow」でない）
+SCR-000032 ユーザー管理 Sides props.regions.name（model.status が ""Ready"" かつ view が ""users""）
 SCR-000032 ユーザー管理 Detail props.label（model.status が ""Ready"" かつ view が ""users""）"
 "Workbench.UserManagement.Unselected","UI-000021","左の一覧から、利用者を選んでください","","未翻訳（仮文言）","何も選んでいないとき","","SCR-000032 ユーザー管理 NoUser props.message（model.status が ""Ready"" かつ view が ""users""、かつ 「user がある」でない かつ mode が ""none""、かつ selectedId が """"）"
 "Workbench.UserManagement.Approver.Note","UI-000021","管理できる人がいなくなったときに、後任を承認する人を、前もって決めておけます。指定は任意です。指定した人に、管理の権限や内容を読む権限は増えません。","","未翻訳（仮文言）","事前指定の役割","","SCR-000032 ユーザー管理 ApproverNote value（model.status が ""Ready""、かつ view が ""approvers""）"
@@ -2867,12 +2865,16 @@ SCR-000032 ユーザー管理 submit"
 "Workbench.UserManagement.Address.Used","UI-000021","このアドレスは、すでに登録されています","","未翻訳（仮文言）","重なるとき","","SCR-000032 ユーザー管理 addressProblem
 SCR-000032 ユーザー管理 submit"
 "Workbench.Settings.View.General","UI-000021","一般","","未翻訳（仮文言）","設定の区分の名前","","SCR-000033 設定 Views props.options.label（model.status が ""Ready""）
-SCR-000033 設定 General props.label（model.status が ""Ready""、かつ view が ""general""）"
-"Workbench.Settings.View.Ai","UI-000021","AI選択","","未翻訳（仮文言）","設定の区分の名前","","SCR-000033 設定 Views props.options.label（model.status が ""Ready""）"
+SCR-000033 設定 General props.label（model.status が ""Ready""、かつ view が ""general""）
+SCR-000033 設定 view の初期値"
+"Workbench.Settings.View.Ai","UI-000021","AI選択","","未翻訳（仮文言）","設定の区分の名前","","SCR-000033 設定 Views props.options.label（model.status が ""Ready""）
+SCR-000033 設定 view の初期値"
 "Workbench.Settings.View.Tools","UI-000021","ツール","","未翻訳（仮文言）","設定の区分の名前","","SCR-000033 設定 Views props.options.label（model.status が ""Ready""）
-SCR-000033 設定 ToolSettings props.label（model.status が ""Ready""、かつ view が ""tools""）"
+SCR-000033 設定 ToolSettings props.label（model.status が ""Ready""、かつ view が ""tools""）
+SCR-000033 設定 view の初期値"
 "Workbench.Settings.View.Network","UI-000021","ネットワーク","","未翻訳（仮文言）","設定の区分の名前","","SCR-000033 設定 Views props.options.label（model.status が ""Ready""）
-SCR-000033 設定 Network props.label（model.status が ""Ready""、かつ view が ""network""）"
+SCR-000033 設定 Network props.label（model.status が ""Ready""、かつ view が ""network""）
+SCR-000033 設定 view の初期値"
 "Workbench.Settings.Role.Executor","UI-000021","実行担当","","未翻訳（仮文言）","AIの役割の名前","","SCR-000033 設定 cards
 SCR-000033 設定 changes
 SCR-000033 設定 write
@@ -2905,7 +2907,8 @@ SCR-000033 設定 write
 SCR-000033 設定 rebase
 SCR-000033 設定 save
 SCR-000033 設定 inquire"
-"Workbench.Settings.List","UI-000021","選択の対象","","未翻訳（仮文言）","左の領域の名前","","SCR-000033 設定 Sides props.regions.name（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない）
+"Workbench.Settings.List","UI-000021","選択の対象","","未翻訳（仮文言）","左の領域の名前","","SCR-000033 設定 Shown props.first（model.status が ""Ready"" かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない かつ 「narrow」でない）
+SCR-000033 設定 Sides props.regions.name（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない）
 SCR-000033 設定 Listing props.label（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない）
 SCR-000033 設定 Works props.label（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない）"
 "Workbench.Settings.Row","UI-000021","実行 {executor}　レビュー {reviewer}","","未翻訳（仮文言）","一覧の行の、役割ごとのモデル","{executor} text 例 gpt-6.1-sol
@@ -2951,7 +2954,8 @@ SCR-000033 設定 NewWorkName props.label（model.status が ""Ready""、かつ 
 "Workbench.Settings.Json.Label","UI-000021","AI選択のJSON","","未翻訳（仮文言）","JSONの欄","","SCR-000033 設定 JsonTextField props.label（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない、かつ 「mode が ""none""」でない、かつ mode が ""json""）
 SCR-000033 設定 JsonText props.label（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない、かつ 「mode が ""none""」でない、かつ mode が ""json""）"
 "Workbench.Settings.Apply","UI-000021","下書きに反映","","未翻訳（仮文言）","入力を下書きへ入れる操作","","SCR-000033 設定 Apply value（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない、かつ 「mode が ""none""」でない、かつ model.edit）"
-"Workbench.Settings.Detail","UI-000021","選択の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000033 設定 Sides props.regions.name（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない）
+"Workbench.Settings.Detail","UI-000021","選択の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000033 設定 Shown props.second（model.status が ""Ready"" かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない かつ 「narrow」でない）
+SCR-000033 設定 Sides props.regions.name（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない）
 SCR-000033 設定 Detail props.label（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない）"
 "Workbench.Settings.Remove","UI-000021","分類を削除","","未翻訳（仮文言）","分類を下書きから消す操作","","SCR-000033 設定 RemoveWork value（model.status が ""Ready""、かつ view が ""ai"" かつ 「model.ai.state が ""Failure""」でない、かつ model.edit かつ 「pending がある」でない かつ work がある かつ mode が ""none""）
 SCR-000033 設定 RemoveWorkRun value（request.kind が ""Workbench.Settings.RemoveWork""）"
@@ -3060,7 +3064,8 @@ SCR-000033 設定 inquire"
 UI-000021 Workbench RecoveryWaiting props.message の引数 name（access.stage が ""Recovery""、かつ 「access.stage が ""Recovery"" かつ access.part が ""Request"" かつ recoveryRequestModel がある または access.stage が ""Recovery"" かつ access.part が ""Approval"" かつ recoveryApprovalModel がある または access.stage が ""Recovery"" かつ access.part が ""Acceptance"" かつ recoveryAcceptanceModel がある」でない）"
 "Workbench.ProjectComparison.Table","UI-000021","案件の比較","","未翻訳（仮文言）","表の名前","","SCR-000042 案件の比較 Table props.label（model.status が ""Ready""、かつ 「compared.length が 0 または compared.length が 1」でない）"
 "Workbench.ProjectComparison.Base","UI-000021","基準","","未翻訳（仮文言）","基準の印","","SCR-000042 案件の比較 HeadBase value（model.status が ""Ready""、かつ 「compared.length が 0 または compared.length が 1」でない、かつ h.base）"
-"Workbench.ProjectComparison.List","UI-000021","比較の表","","未翻訳（仮文言）","左の領域の名前","","SCR-000042 案件の比較 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.ProjectComparison.List","UI-000021","比較の表","","未翻訳（仮文言）","左の領域の名前","","SCR-000042 案件の比較 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000042 案件の比較 Sides props.regions.name（model.status が ""Ready""）
 SCR-000042 案件の比較 Listing props.label（model.status が ""Ready""）"
 "Workbench.ProjectComparison.Point","UI-000021","時点","","未翻訳（仮文言）","時点を選ぶ欄","","SCR-000042 案件の比較 PointField props.label（model.status が ""Ready""）
 SCR-000042 案件の比較 Point props.label（model.status が ""Ready""）"
@@ -3069,7 +3074,8 @@ SCR-000042 案件の比較 BaseProject props.label（model.status が ""Ready""�
 "Workbench.ProjectComparison.Projects","UI-000021","比べる案件","","未翻訳（仮文言）","比較集合の欄","","SCR-000042 案件の比較 Projects props.label（model.status が ""Ready""）"
 "Workbench.ProjectComparison.Projects.Note","UI-000021","あなたが読める案件だけを示します","","未翻訳（仮文言）","集合の説明","","SCR-000042 案件の比較 Projects props.description（model.status が ""Ready""）"
 "Workbench.ProjectComparison.TooFew","UI-000021","比べるには、案件を2つ以上選んでください。","","未翻訳（仮文言）","集合が足りないとき","","SCR-000042 案件の比較 TooFew value（model.status が ""Ready""、かつ compared.length が 0 または compared.length が 1）"
-"Workbench.ProjectComparison.Detail","UI-000021","根拠","","未翻訳（仮文言）","右の領域の名前","","SCR-000042 案件の比較 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.ProjectComparison.Detail","UI-000021","根拠","","未翻訳（仮文言）","右の領域の名前","","SCR-000042 案件の比較 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000042 案件の比較 Sides props.regions.name（model.status が ""Ready""）
 SCR-000042 案件の比較 Detail props.label（model.status が ""Ready""）
 SCR-000042 案件の比較 DetailTitle value（model.status が ""Ready""、かつ 「value がある」でない）"
 "Workbench.ProjectComparison.NoValue","UI-000021","表の値を選ぶと、根拠を示します。","","未翻訳（仮文言）","選んでいないとき","","SCR-000042 案件の比較 NoValue props.message（model.status が ""Ready""、かつ 「value がある」でない）"
@@ -3300,7 +3306,8 @@ SCR-000049 自分のデータと依頼 DetailState value（model.status が ""Re
 SCR-000049 自分のデータと依頼 DetailState value（model.status が ""Ready""、かつ use がある、かつ 「use.permission が ""Allowed""」でない、かつ use.permission が ""Stopped""）"
 "Workbench.DataAndAiUse.Fixed","UI-000021","変えられない","","未翻訳（仮文言）","許可の状態","","SCR-000049 自分のデータと依頼 UseState value（model.status が ""Ready""、かつ 「x.permission が ""Allowed""」でない、かつ 「x.permission が ""Stopped""」でない）
 SCR-000049 自分のデータと依頼 DetailState value（model.status が ""Ready""、かつ use がある、かつ 「use.permission が ""Allowed""」でない、かつ 「use.permission が ""Stopped""」でない）"
-"Workbench.DataAndAiUse.List","UI-000021","利用目的","","未翻訳（仮文言）","左の領域の名前","","SCR-000049 自分のデータと依頼 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.DataAndAiUse.List","UI-000021","利用目的","","未翻訳（仮文言）","左の領域の名前","","SCR-000049 自分のデータと依頼 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000049 自分のデータと依頼 Sides props.regions.name（model.status が ""Ready""）
 SCR-000049 自分のデータと依頼 Listing props.label（model.status が ""Ready""）
 SCR-000049 自分のデータと依頼 Uses props.label（model.status が ""Ready""）"
 "Workbench.DataAndAiUse.NoUses","UI-000021","本人のデータを使う目的はありません","","未翻訳（仮文言）","目的が0件のとき","","SCR-000049 自分のデータと依頼 UsesEmpty props.message（model.status が ""Ready""）"
@@ -3314,7 +3321,8 @@ SCR-000049 自分のデータと依頼 AskTitle value（model.status が ""Ready
 SCR-000049 自分のデータと依頼 AskTextField props.error の引数 name（model.status が ""Ready""、かつ use がある、かつ asking、かつ lacks）
 SCR-000049 自分のデータと依頼 AskText props.label（model.status が ""Ready""、かつ use がある、かつ asking）"
 "Workbench.DataAndAiUse.Ask.Send","UI-000021","依頼する","","未翻訳（仮文言）","依頼を送る操作","","SCR-000049 自分のデータと依頼 SendAsk value（model.status が ""Ready""、かつ use がある、かつ asking）"
-"Workbench.DataAndAiUse.Detail","UI-000021","利用目的の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000049 自分のデータと依頼 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.DataAndAiUse.Detail","UI-000021","利用目的の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000049 自分のデータと依頼 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000049 自分のデータと依頼 Sides props.regions.name（model.status が ""Ready""）
 SCR-000049 自分のデータと依頼 Detail props.label（model.status が ""Ready""）"
 "Workbench.DataAndAiUse.Sections","UI-000021","利用目的の節","","未翻訳（仮文言）","節へ移る操作の名前","","SCR-000049 自分のデータと依頼 UseSections props.label（model.status が ""Ready""、かつ use がある）"
 "Workbench.DataAndAiUse.Section.Now","UI-000021","今の使われ方","","未翻訳（仮文言）","利用の節","","SCR-000049 自分のデータと依頼 UseSections props.sections.title（model.status が ""Ready""、かつ use がある）"
@@ -3361,11 +3369,13 @@ SCR-000050 外部送信の確認と結果 ResultStateValue value（model.status 
 "Workbench.ExternalTransfer.Failed","UI-000021","送っていない","","未翻訳（仮文言）","送信の状態","","SCR-000050 外部送信の確認と結果 TransferState value（model.status が ""Ready""、かつ 「x.state が ""Draft""」でない、かつ 「x.state が ""Sent""」でない、かつ 「x.state が ""Unknown""」でない、かつ 「x.state が ""Blocked""」でない）
 SCR-000050 外部送信の確認と結果 DetailState value（model.status が ""Ready""、かつ transfer がある、かつ 「transfer.state が ""Draft""」でない、かつ 「transfer.state が ""Sent""」でない、かつ 「transfer.state が ""Unknown""」でない、かつ 「transfer.state が ""Blocked""」でない）
 SCR-000050 外部送信の確認と結果 ResultStateValue value（model.status が ""Ready""、かつ transfer がある、かつ 「transfer.state が ""Draft""」でない、かつ 「transfer.state が ""Sent""」でない、かつ 「transfer.state が ""Unknown""」でない、かつ 「transfer.state が ""Blocked""」でない）"
-"Workbench.ExternalTransfer.List","UI-000021","依頼の履歴","","未翻訳（仮文言）","左の領域の名前","","SCR-000050 外部送信の確認と結果 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.ExternalTransfer.List","UI-000021","依頼の履歴","","未翻訳（仮文言）","左の領域の名前","","SCR-000050 外部送信の確認と結果 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000050 外部送信の確認と結果 Sides props.regions.name（model.status が ""Ready""）
 SCR-000050 外部送信の確認と結果 Listing props.label（model.status が ""Ready""）
 SCR-000050 外部送信の確認と結果 Transfers props.label（model.status が ""Ready""）"
 "Workbench.ExternalTransfer.NoTransfers","UI-000021","外部へ送る依頼はありません","","未翻訳（仮文言）","0件のとき","","SCR-000050 外部送信の確認と結果 TransfersEmpty props.message（model.status が ""Ready""）"
-"Workbench.ExternalTransfer.Detail","UI-000021","送信の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000050 外部送信の確認と結果 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.ExternalTransfer.Detail","UI-000021","送信の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000050 外部送信の確認と結果 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000050 外部送信の確認と結果 Sides props.regions.name（model.status が ""Ready""）
 SCR-000050 外部送信の確認と結果 Detail props.label（model.status が ""Ready""）"
 "Workbench.ExternalTransfer.Sections","UI-000021","送信の節","","未翻訳（仮文言）","節へ移る操作の名前","","SCR-000050 外部送信の確認と結果 TransferSections props.label（model.status が ""Ready""、かつ transfer がある）"
 "Workbench.ExternalTransfer.Section.To","UI-000021","宛先・用途と対象版","","未翻訳（仮文言）","宛先の節","","SCR-000050 外部送信の確認と結果 TransferSections props.sections.title（model.status が ""Ready""、かつ transfer がある）"
@@ -3441,11 +3451,13 @@ SCR-000052 移行の照合 DetailState value（model.status が ""Ready""、か�
 "Workbench.MigrationReview.Unknown","UI-000021","確認できない","","未翻訳（仮文言）","照合の状態","","SCR-000052 移行の照合 Filter props.options.label（model.status が ""Ready"" かつ 「narrow」でない または step が 0）
 SCR-000052 移行の照合 ItemState value（model.status が ""Ready""、かつ 「x.state が ""Moved""」でない、かつ 「x.state が ""NotMoved""」でない）
 SCR-000052 移行の照合 DetailState value（model.status が ""Ready""、かつ item がある、かつ 「item.state が ""Moved""」でない、かつ 「item.state が ""NotMoved""」でない）"
-"Workbench.MigrationReview.List","UI-000021","照合する項目","","未翻訳（仮文言）","左の領域の名前","","SCR-000052 移行の照合 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.MigrationReview.List","UI-000021","照合する項目","","未翻訳（仮文言）","左の領域の名前","","SCR-000052 移行の照合 Shown props.first（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000052 移行の照合 Sides props.regions.name（model.status が ""Ready""）
 SCR-000052 移行の照合 Listing props.label（model.status が ""Ready""）
 SCR-000052 移行の照合 Items props.label（model.status が ""Ready""）"
 "Workbench.MigrationReview.NoItems","UI-000021","この状態の項目はありません","","未翻訳（仮文言）","0件のとき","","SCR-000052 移行の照合 ItemsEmpty props.message（model.status が ""Ready""）"
-"Workbench.MigrationReview.Detail","UI-000021","照合の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000052 移行の照合 Sides props.regions.name（model.status が ""Ready""）
+"Workbench.MigrationReview.Detail","UI-000021","照合の詳細","","未翻訳（仮文言）","右の領域の名前","","SCR-000052 移行の照合 Shown props.second（model.status が ""Ready"" かつ 「narrow」でない）
+SCR-000052 移行の照合 Sides props.regions.name（model.status が ""Ready""）
 SCR-000052 移行の照合 Detail props.label（model.status が ""Ready""）"
 "Workbench.MigrationReview.Sections","UI-000021","移行の節","","未翻訳（仮文言）","節へ移る操作の名前","","SCR-000052 移行の照合 MigrationSections props.label（model.status が ""Ready""）"
 "Workbench.MigrationReview.Section.Where","UI-000021","移行元と移行先","","未翻訳（仮文言）","範囲の節","","SCR-000052 移行の照合 MigrationSections props.sections.title（model.status が ""Ready""）"

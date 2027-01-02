@@ -17,11 +17,13 @@ export default {
  },
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr("Track","Fill",solid("Base.Structural.Raised.Color")),
+   attr("Track","Fill",solid("Base.Data.ProgressTrack.Color")),
    attr("Track","Height","Value.9px"),
    attr("Track","Radius","Value.3px"),
-   attr("Fill","Fill",{"Default":solid("Base.Accent.Default.Color"),"Success":solid("Base.Functional.Success.Color"),"Warning":solid("Base.Functional.Warning.Color"),"Error":solid("Base.Functional.Error.Color")},{role:"Surface"}),
-   attr("UnavailableText","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Fill","Fill",{"Default":solid("Base.Data.Progress.Color"),"Success":solid("Base.Functional.Success.Color"),"Warning":solid("Base.Functional.Warning.Color"),"Error":solid("Base.Functional.Error.Color")},{role:"Surface"}),
+   // 値と、値の代わりに出す文字は主情報。見出しは置いた場所の文字色に従い、補足の中では補足になる。
+   attr("Value","Fill",solid("Base.Structural.Foreground.Color")),
+   attr("UnavailableText","Fill",solid("Base.Structural.Foreground.Color")),
    attr("Container","Gap","Base.Spacing.L4.Size"),
    attr("Track","MinWidth","Value.48px"),
    attr("Value","MinWidth","Value.0")
@@ -40,6 +42,7 @@ export default {
   {part:'UnavailableText',of:'@Region',when:not(present('amount')),appearance:{Direction:'Horizontal',Text:{Fill:style('UnavailableText.Fill')}},children:[{part:'Unavailable',of:'Text.BodyMedium',children:[{value:choose(present('unavailable'),bind('unavailable'),str('Standard.State.Uncalculated'))}]}]}
  ]},
  contrast:[
-  {front:'UnavailableText',back:'Track'}
+  {front:'UnavailableText',back:'Track'},
+  {role:'Base.Data.Progress.Color',back:'Track',name:'進み具合の塗りと溝',kind:'graphic'}
  ]
 } satisfies Definition

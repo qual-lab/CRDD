@@ -57,7 +57,7 @@ test("UI と画面が直接使う部品は、人が確かめた一覧と一致�
     "StateView",
     "Text",
   ]);
-  assert.equal(new Set([...direct, ...frame]).size, 36);
+  assert.equal(new Set([...direct, ...frame]).size, 37);
   const { paths, ...route } = whole.routes[idOf("Select")];
   assert.equal(route.direct, true);
   assert.ok(route.through.includes("SCR-000021"));
@@ -84,4 +84,22 @@ test("UI と画面が直接使う部品は、人が確かめた一覧と一致�
       ],
     },
   ]);
+});
+
+test("左右に分ける画面は、どれも共通の表示の切替を置き、切替だけを置く画面や、切替を自分で組む画面がない", () => {
+  const using = (key: string) =>
+    usage.screens
+      .filter((s) => s.parts.includes(idOf(key)))
+      .map((s) => s.id)
+      .sort();
+  const split = using("SplitView");
+  assert.equal(split.length, 15);
+  assert.deepEqual(using("SplitSwitcher"), split);
+  // 切替の図柄は、切替の部品だけが使う。
+  assert.deepEqual(
+    definitions
+      .filter((d) => /"icon":"split(-first|-second)?"/.test(JSON.stringify(d)))
+      .map((d) => d.owner),
+    ["SplitSwitcher"],
+  );
 });

@@ -39,7 +39,7 @@ const picker=(at:string,close:string):readonly Placed[]=>[
    {...named('Calendar',at),of:'Calendar.Primary',when:not(ofTime),props:{label:bind('label'),value:bind('day'),min:bind('dayMin'),max:bind('dayMax'),today:bind('today'),onChange:choose(ofDate,event('choose',raised(0)),event('pickDay',raised(0))),onPick:choose(ofDate,event(close))},appearance:{Container:{MinWidth:style('DayArea.MinWidth'),WidthMode:'Fill'}}},
    {part:at?'ShortClock':'Clock',...(at?{id:'Clock'+at}:{}),of:'TimePicker.Primary',when:hasTime,props:{label:str('Standard.Time.Name'),value:bind('time'),min:bind('timeMin'),max:bind('timeMax'),minuteStep:bind('minuteStep'),now:bind('now'),onChange:event('pickTime',raised(0))},appearance:{Container:{MinWidth:style('TimeArea.MinWidth')}}}
   ]},
-  {...named('Limit',at),of:'Text.BodySmall',when:all(hasTime,present('limit')),props:{tone:'Muted'},children:[{value:bind('limit')}]},
+  {...named('Limit',at),of:'Text.BodySmall',when:all(hasTime,present('limit')),props:{tone:'Secondary'},children:[{value:bind('limit')}]},
   {...named('Actions',at),of:'@Region',...(at?{}:{when:any(hasTime,all(not('required'),present('value')))}),appearance:{Direction:'Horizontal',Justify:'End',Gap:style('Picker.Gap')},children:[
    {...named('Clear',at),of:'Button.Secondary',when:all(not('required'),present('value')),props:{onClick:sequence(event('choose',''),event(close))},children:[{value:str('Standard.Action.Clear')}]},
    // 対話では、Esc のない端末でも閉じられるように、いつも置く。
@@ -49,7 +49,7 @@ const picker=(at:string,close:string):readonly Placed[]=>[
  ]}
 ]
 const opener=(at:string,onClick:ReturnType<typeof sequence>,open:'open'|'opened'):Placed=>
- ({...named('Open',at),of:'IconButton.Primary',props:{label:bind('openLabel'),expanded:bind(open),disabled:bind('disabled'),onClick},children:[{...named('OpenIcon',at),of:'Icon.Small',props:{icon:choose(ofTime,'time','calendar')}}]})
+ ({...named('Trigger',at),of:'IconButton.Primary',props:{label:bind('openLabel'),expanded:bind(open),disabled:bind('disabled'),onClick},children:[{...named('TriggerIcon',at),of:'Icon.Small',props:{icon:choose(ofTime,'time','calendar')}}]})
 // Date・Time・DateTime は外観を共有する。2番目からの Variant は先頭の値を参照する。
 export default {
  kind:'Components',owner:'DateField',
@@ -143,8 +143,11 @@ export default {
    attr("Message","Fill",solid("Base.Functional.Invalid.Color")),
    // Form Field の中で入力欄の下に示す地域の文。置き場所に依らず Date Field が色を持ち、エラーの文には当てない。
    attr("Message","FontSize","Base.Typography.XXSmall.FontSize"),
-   attr("Region","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Region","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Region","FontSize","Base.Typography.XXSmall.FontSize"),
+   // 記入例は、入力した値と読み分けられる補足の色で示す。
+   attr("Hint","Fill",solid("Base.Structural.Secondary.Color"),{role:"Text"}),
+   attr("Trigger","Fill",solid("Base.Structural.Secondary.Color"),{graphic:true}),
    attr("Picker","Gap","Base.Spacing.L4.Size"),
    attr("Parts","Gap","Base.Spacing.L8.Size"),
    attr('Popover.Container','MaxWidth','Value.None'),

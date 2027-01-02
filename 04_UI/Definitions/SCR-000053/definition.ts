@@ -9,13 +9,13 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -42,7 +42,7 @@ const confirm=(title:Value,loss:Value,action:Value,variant='Danger',more:readonl
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -141,7 +141,7 @@ export default {
    {part:'WorkCard',of:'Container.Card',each:{of:bind('rows'),as:'w',key:bind('w.id')},children:[frame('WorkBody',stack,[
     frame('WorkHead',row,[strong('WorkName',bind('w.label')),badge('WorkState',choose(equals('w.state','HandedOver'),str('Workbench.ClosureHandover.Work.HandedOver'),choose(equals('w.state','Stopped'),str('Workbench.ClosureHandover.Work.Stopped'),choose(equals('w.state','Open'),str('Workbench.ClosureHandover.Work.Open'),str('Workbench.ClosureHandover.Work.Unknown')))),choose(any(equals('w.state','HandedOver'),equals('w.state','Stopped')),'Success','Warning'))]),
     pairs('WorkPairs',pair('WorkId',str('Workbench.ClosureHandover.Work.Id'),bind('w.id')),pair('WorkKind',str('Workbench.ClosureHandover.Work.Kind'),bind('w.kind')),{...pair('WorkTaker',str('Workbench.ClosureHandover.Work.Taker'),bind('w.taker')),when:present('w.taker')}),
-    when(present('w.detail'),muted('WorkDetail',bind('w.detail'))),
+    when(present('w.detail'),secondary('WorkDetail',bind('w.detail'))),
     when(all(equals('w.state','Open'),equals('w.takers.length',0)),paragraph('NoTakers',str('Workbench.ClosureHandover.NoTakers'))),
     when(all(equals('w.state','Open'),not(equals('w.takers.length',0))),frame('TakerRow',{...row,Align:'End'},[
      field('Taker',str('Workbench.ClosureHandover.Taker'),'Select.Primary',{value:bind('w.user'),options:bind('w.takers'),onChange:event('pick',bind('w.id'),raised()),disabled:present('pending')}),

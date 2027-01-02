@@ -195,7 +195,7 @@ export default {
    {to:['place'],place:'Place',back:'boolean?',stay:'boolean?'}
   ],
   // item は対象の番号、part はその中で見せる部分。部分の名前は、行き先の画面が決める。
-  Place:{page:'Page',item:'text?',part:'text?'},
+  Place:{page:'Page',item:'text?',part:'text?',view:'text?'},
   // 画面が渡す行き先。意味で書き、置く画面はこの定義が決める。
   LinkTo:['work','topic','homework','meeting','file','change','comparison','repository','workspace','users','handover','revocation','offboarding','transfer','service','migration','closure'],
   Link:{to:'LinkTo',item:'text?',part:'text?'},
@@ -223,8 +223,10 @@ export default {
   permitted:{type:'Permitted',note:'許可された管理の入口。許可のないものは、入口を出さず、開いていた内容を閉じる'},
   current:{type:'Page',default:'summary',note:'現在地。Work では機能か管理、Start では start か管理。機能ごとに、置く画面を composition の when で決める'},
   startPlace:{type:'Place?',note:'最初に見せる対象。別に開いた表示と、行き先を明示した入口が使う'},
+  startScope:{type:'text',state:true,initial:({access}:Start)=>access.scope,resets:['access.session','access.stage'],note:'段階が替わったときの組の番号。最初の表示は、この番号の間だけ使い、使用先を替えて戻っても使わない'},
   arrivals:{type:'Arrival[]',state:true,initial:({access,startPlace:at}:Start):readonly Arrival[]=>access.stage==='Work'&&at?.item?[{page:at.page,home:homeOf(access),scope:access.scope,turn:0,item:at.item,...(at.part?{part:at.part}:{})}]:[],resets:['access.session','access.stage'],note:'参照・実行モニターから着いた対象。画面ごとに、最後の一つを持つ。使用先が替わったら、前の使用先のものは使わない'},
   visit:{type:'number',state:true,default:0,note:'同じ画面の別の対象へ移った回数。替わると、置いている画面を作り直す'},
+  placeView:{type:'text?',note:'現在地の画面へ渡す、最初の表示。最初に見せる画面と使用先が違えば使わない',get:({startPlace:at,current,access,startScope}:Scope)=>access.stage==='Work'&&at?.page===current&&startScope===access.scope?at.view:undefined},
   arrived:{type:'Arrived?',note:'現在地の画面へ渡す、着いた対象',get:({arrivals,access,current}:Scope)=>arrivals.find(x=>x.page===current&&here(x,access))},
   trail:{type:'Trail?',state:true,resets:['access.scope','access.stage'],note:'最後に頼んだ移動の、前と後の戻る先。受け付けられた後に断られ、元の画面に残ったときは、前の戻る先を使う'},
   origins:{type:'Page[]',note:'参照をたどる前の画面。戻る操作で、後ろから順に使う',get:({trail,current}:Scope)=>!trail?[]:trail.to===current?trail.after:trail.from===current?trail.before:[]},
@@ -466,7 +468,7 @@ export default {
   {part:'Recovery',of:'Application.Base',when:equals('access.stage','Recovery'),note:'管理権限の再確立だけに使う、限定した入口。機能・使用先・実行モニターは出さない',props:{narrow:bind('narrow'),label:str('Workbench.Shell.Recovery')},slots:{
    titleBar:[{part:'RecoveryBar',of:'TitleBar.Primary',props:{narrow:bind('narrow')},slots:{
     leading:[{part:'RecoveryLogo',of:'Icon.Large',props:{src:bind('mark.logo'),label:bind('mark.name')}},{part:'RecoveryProduct',of:'Text.BodyLarge',props:{role:'Strong'},children:[words(str('Workbench.Shell.Product'))]}],
-    trailing:[{part:'RecoverySignOut',of:'Button.Secondary',props:{onClick:event('requestSignOut'),disabled:bind('signingOut')},children:[words(str('Workbench.Profile.SignOut'))]}]
+    trailing:[{part:'RecoverySignOut',of:'Button.Secondary',appearance:{Text:{Fill:{Default:{kind:'solid',color:'Semantic.Base.Structural.OnBand.Color'},Hover:{kind:'solid',color:'Semantic.Base.Structural.Foreground.Color'},Pressed:{kind:'solid',color:'Semantic.Base.Structural.Foreground.Color'},Disabled:{kind:'solid',color:'Semantic.Base.Structural.OnBand.Color'}}}},props:{onClick:event('requestSignOut'),disabled:bind('signingOut')},children:[words(str('Workbench.Profile.SignOut'))]}]
    }}],
    children:[
     {part:'RecoveryProblem',of:'Frame.Primary',when:present('signOutReason'),note:'ログアウトできなかった理由。この入口には、共通の知らせの置き場がない',props:{role:'Alert'},appearance:{Container:{PaddingBlockStart:'L6'}},children:[{part:'RecoveryProblemText',of:'Text.BodyMedium',props:{role:'Strong'},children:[words(bind('signOutReason'))]}]},
@@ -540,8 +542,8 @@ export default {
     refresh:event('refresh','summary'),open:event('follow'),detach:event('detachScreen',[])
    }},
    {part:'Work',of:'SCR-000025',when:all(working,equals('current','road'),present('workModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
-    model:bind('workModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeWork'),refresh:event('refresh','road'),open:event('follow'),goBack:event('goBack')
+    model:bind('workModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),initialView:bind('placeView'),arrival:bind('arrived'),origin:bind('origin'),
+    execute:event('executeWork'),refresh:event('refresh','road'),open:event('follow'),goBack:event('goBack'),detach:event('detachScreen')
    }},
    {part:'Files',of:'SCR-000029',when:all(working,equals('current','files'),present('filesModel')),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
     model:bind('filesModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
@@ -549,31 +551,31 @@ export default {
    }},
    {part:'Topics',of:'SCR-000026',when:all(working,equals('current','topics'),present('recordsModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('recordsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeRecords'),refresh:event('refresh','topics'),open:event('follow'),switchTo:event('switchTo','homework'),create:event('openChild','CreateTopic'),goBack:event('goBack')
+    execute:event('executeRecords'),refresh:event('refresh','topics'),open:event('follow'),switchTo:event('switchTo','homework'),create:event('openChild','CreateTopic'),goBack:event('goBack'),detach:event('detachScreen')
    }},
    {part:'Homework',of:'SCR-000027',when:all(working,equals('current','homework'),present('recordsModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('recordsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeRecords'),refresh:event('refresh','homework'),open:event('follow'),switchTo:event('switchTo','topics'),goBack:event('goBack')
+    execute:event('executeRecords'),refresh:event('refresh','homework'),open:event('follow'),switchTo:event('switchTo','topics'),goBack:event('goBack'),detach:event('detachScreen')
    }},
    {part:'Meetings',of:'SCR-000028',when:all(working,equals('current','meet'),present('recordsModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('recordsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeRecords'),refresh:event('refresh','meet'),open:event('follow'),create:event('openChild','CreateMeeting'),goBack:event('goBack')
+    execute:event('executeRecords'),refresh:event('refresh','meet'),open:event('follow'),create:event('openChild','CreateMeeting'),goBack:event('goBack'),detach:event('detachScreen')
    }},
    {part:'Repositories',of:'SCR-000030',when:managed('repositories'),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
     model:bind('placesModel'),current:bind('using'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executePlaces'),use:event('choose'),create:event('openChild','RegisterRepository'),refresh:event('refresh','repositories'),open:event('follow'),goBack:event('goBack')
+    execute:event('executePlaces'),use:event('choose'),create:event('openChild','RegisterRepository'),refresh:event('refresh','repositories'),open:event('follow'),goBack:event('goBack'),detach:event('detachScreen')
    }},
    {part:'Workspaces',of:'SCR-000031',when:managed('workspaces'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
     model:bind('placesModel'),current:bind('using'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executePlaces'),use:event('choose'),create:event('openChild','CreateIsolation',raised(0)),refresh:event('refresh','workspaces'),open:event('follow'),goBack:event('goBack')
+    execute:event('executePlaces'),use:event('choose'),create:event('openChild','CreateIsolation',raised(0)),refresh:event('refresh','workspaces'),open:event('follow'),goBack:event('goBack'),detach:event('detachScreen')
    }},
    {part:'Users',of:'SCR-000032',when:managed('users','usersModel'),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
-    model:bind('usersModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),arrival:bind('arrived'),origin:bind('origin'),
-    execute:event('executeUsers'),refresh:event('refresh','users'),open:event('follow'),goBack:event('goBack')
+    model:bind('usersModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),initialView:bind('placeView'),arrival:bind('arrived'),origin:bind('origin'),
+    execute:event('executeUsers'),refresh:event('refresh','users'),open:event('follow'),goBack:event('goBack'),detach:event('detachScreen')
    }},
    {part:'Settings',of:'SCR-000033',when:all(working,managed('settings','settingsModel')),identity:bind('access.scope'),initialFocus:bind('landing'),supports:['LeaveGuard'],props:{
-    model:bind('settingsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),origin:bind('origin'),
-    execute:event('executeSettings'),refresh:event('refresh','settings'),open:event('follow'),goBack:event('goBack')
+    model:bind('settingsModel'),narrow:bind('narrow'),memoryId:bind('memoryId'),initialView:bind('placeView'),initialWork:choose('arrived',bind('arrived.item'),''),origin:bind('origin'),
+    execute:event('executeSettings'),refresh:event('refresh','settings'),open:event('follow'),goBack:event('goBack'),detach:event('detachScreen')
    }},
    {part:'Comparison',of:'SCR-000042',when:all(working,equals('current','comparison'),present('comparisonModel')),identity:bind('access.scope'),initialFocus:bind('landing'),props:{
     model:bind('comparisonModel'),narrow:bind('narrow'),origin:bind('origin'),goBack:event('goBack'),memoryId:bind('memoryId'),refresh:event('refresh','comparison'),open:event('follow',{to:'work',item:raised()}),changeTarget:event('choose')

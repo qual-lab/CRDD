@@ -25,9 +25,9 @@
 <h3 id="K003">K003 再開範囲と未移行の控え</h3>
 <ul><li>再開できる範囲と、残りの件数を示す。残りがあれば、完了と扱わない。</li><li>移行元の廃止は、別に決めることを示す。</li></ul></section>
 <section id="layout"><h2>配置</h2>
-<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div></section>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる。見出しの行の右端の <a href="../../Products/Workbench/Components/SplitSwitcher/split_switcher.html">Split Switcher</a> で、片方だけにもできる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div></section>
 <section id="guard"><h2>適用条件・保証</h2>
-<ul><li>操作には、確かめた内容の版（<code>revision</code>）を添える。渡す側は実行の直前に権限と版を確かめ直し、変わっていれば何もせずに理由を返す。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>照合は読むだけで、登録も依頼もやり直さない。</li><li>絞り込みで外れても、選んだ項目は替えない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<ul><li>操作の結果は左右の領域の上に示し、どちらの領域を隠していても見えるようにする。</li><li>操作には、確かめた内容の版（<code>revision</code>）を添える。渡す側は実行の直前に権限と版を確かめ直し、変わっていれば何もせずに理由を返す。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>照合は読むだけで、登録も依頼もやり直さない。</li><li>絞り込みで外れても、選んだ項目は替えない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
 <section id="validation"><h2>検証・未決事項</h2>
 <div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>未決</td><td>照合する項目の種類は、見本の値</td></tr><tr><td>未決</td><td>開ける人。体験の定義（UC-000081（<code class="source">02_UX/Definitions/UC-000081/uc_definition.md</code>））は管理者とするが、要求の権限表には行がない。候補では管理者だけとした</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
 <section><h2>履歴</h2>

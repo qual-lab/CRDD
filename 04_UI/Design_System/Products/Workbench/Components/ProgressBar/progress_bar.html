@@ -20,7 +20,7 @@
 <p>一つの値の進み具合を示す場面で使う。推移や状態の内訳は Line Chart・Bar Chart で示し、これで代用しない。</p>
 <p>見出し（例：完了）は既定で棒の左に出す。何の進み具合かが置き場所から分かるときは隠して、読み上げの名前だけに使える。</p></section>
 <section><h2>設計根拠</h2>
-<p>色の Default／Success／Warning／Error は利用側が決め、100％でも自動で変えない（Success にしない）。</p></section>
+<p>色の Default／Success／Warning／Error は利用側が決め、100％でも自動で変えない（Success にしない）。Default は、主系列の色を画面の下地へ寄せた色（Semantic/Base/Data/Progress/Color）とし、操作の強調と張り合わないようにする。溝は Semantic/Base/Data/ProgressTrack/Color とし、Default の色は、溝との対比が3に届くところまで自動で濃くする。</p></section>
 <section><h2>適用条件・保証</h2>
 <ul><li>分母がある 0％と、算出できない場合を区別する。</li><li>棒は置き場所の幅に伸び、置き場所が棒の最小の長さ・値の枠の最小の幅を appearance で渡したときはその長さにする。</li></ul></section><p class="sample-caption">CMP-000017%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/ProgressBar ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000017/component_definition.md</code></p>
 </main></body></html>

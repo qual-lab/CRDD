@@ -44,7 +44,7 @@ export const states = [
   "Success",
   "Warning",
   "Error",
-  "Muted",
+  "Quiet",
   "Distinct",
   "Enter",
   "Exit",
@@ -55,7 +55,7 @@ export const meanings = [
   "Success",
   "Warning",
   "Error",
-  "Muted",
+  "Quiet",
   "Distinct",
 ] as const;
 /** Part 名に入れない語（状態・意味と、種類や状態の区別に当たる語）。Part 名を単語に分けて照合する。 */

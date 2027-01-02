@@ -42,7 +42,7 @@ export default {
  },
  composition:{part:'Content',of:'Frame.Primary',appearance:{Container:{HeightMode:'Fill',Align:'Center',Justify:'Center',Scroll:'Vertical',PaddingBlock:'L8'}},children:[
   {part:'Card',of:'Container.Card',props:{as:'Section',label:str('Workbench.SignIn.Title')},appearance:{Container:{MaxWidth:{value:36,unit:'em'}},Content:{Container:{Gap:'L6',PaddingInline:'L9',PaddingBlock:'L9'}}},children:[
-   {part:'Title',of:'Frame.Primary',props:{role:'Heading2'},children:[{part:'TitleText',of:'Text.HeadingLarge',children:[words(str('Workbench.SignIn.Title'))]}]},
+   {part:'Title',of:'Frame.Primary',props:{role:'Heading2'},children:[{part:'TitleText',of:'Text.HeadingLarge',props:{tone:'Strong'},children:[words(str('Workbench.SignIn.Title'))]}]},
    paragraph('Guide',str('Workbench.SignIn.Guide')),
    {part:'Failure',of:'@Region',when:present('failure'),props:{role:'Alert'},appearance:{Flow:'Text'},children:[words(bind('failure'))]},
    {part:'Ended',of:'@Region',when:present('ending'),props:{role:'Status'},appearance:{Flow:'Text'},children:[words(bind('ending'))]},
@@ -50,7 +50,7 @@ export default {
    {part:'Start',of:'Button.Primary',props:{unavailable:equals('model.status','Matching'),onClick:event('start')},children:[
     words(choose(any(equals('model.status','Waiting'),equals('model.status','Failed')),str('Workbench.SignIn.Restart'),str('Workbench.SignIn.Start')))
    ]},
-   {part:'Accounts',of:'Text.BodySmall',props:{tone:'Muted'},children:[words(str('Workbench.SignIn.Accounts'))]},
+   {part:'Accounts',of:'Text.BodySmall',props:{tone:'Secondary'},children:[words(str('Workbench.SignIn.Accounts'))]},
    {part:'First',of:'Frame.Primary',appearance:stack('L3'),children:[
     {part:'FirstTitle',of:'Frame.Primary',props:{role:'Heading3'},children:[{part:'FirstTitleText',of:'Text.HeadingSmall',children:[words(str('Workbench.SignIn.FirstTitle'))]}]},
     paragraph('FirstGuide',str('Workbench.SignIn.FirstGuide'))

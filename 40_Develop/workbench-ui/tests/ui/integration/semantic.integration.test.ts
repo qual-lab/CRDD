@@ -300,7 +300,9 @@ const published = [
   "Semantic.Base.Structural.OnBand.Color",
   "Semantic.Base.Structural.Foreground.Color",
   "Semantic.Base.Structural.Strong.Color",
+  "Semantic.Base.Structural.Secondary.Color",
   "Semantic.Base.Structural.Muted.Color",
+  "Semantic.Base.Structural.Subtle.Color",
   "Semantic.Base.Structural.Divider.Color",
   "Semantic.Base.Structural.Outline.Color",
   "Semantic.Base.Accent.Default.Color",
@@ -316,10 +318,16 @@ const published = [
   "Semantic.Base.Functional.Success.Color",
   "Semantic.Base.Functional.Warning.Color",
   "Semantic.Base.Functional.Error.Color",
+  "Semantic.Base.Functional.SuccessMark.Color",
+  "Semantic.Base.Functional.WarningMark.Color",
+  "Semantic.Base.Functional.ErrorMark.Color",
   "Semantic.Base.Functional.Invalid.Color",
   "Semantic.Base.Functional.Danger.Color",
   "Semantic.Base.Data.Primary.Color",
-  "Semantic.Base.Data.Secondary.Color",
+  "Semantic.Base.Data.Progress.Color",
+  "Semantic.Base.Data.ProgressTrack.Color",
+  "Semantic.Base.Change.AddedSurface.Color",
+  "Semantic.Base.Change.RemovedSurface.Color",
   "Semantic.Base.Spacing.L1.Size",
   "Semantic.Base.Spacing.L2.Size",
   "Semantic.Base.Spacing.L3.Size",
@@ -416,7 +424,9 @@ test("公開役割の集合・効果と全用途の経路を確認", () => {
           dest in m.declarations || dest === "brand.mark",
           `${key} → ${dest}`,
         );
-      if (links.length > 1) assert(m.expressions[key], key);
+      // 対比で割合が決まる式は、解決した色だけを渡す。
+      if (links.length > 1)
+        assert(m.expressions[key] ?? m.formulas[key]?.against, key);
     }
   }
 });
@@ -506,7 +516,7 @@ test("配置の間隔・入力・浮遊面・分布の余白はそれぞれ自�
   // 余白を受け取る所有者。所有者だけの項目は Primary の Container（Table は Cell）の、余白の種類に応じた属性。別の属性で受け取る所有者は完全な名前で示す。
   const expectedUses = {
     "Structural.Cell.PaddingBlock":
-      "Dependency.Primary.Tools.PaddingBlock Checkbox RadioButton ChangedFileItem Table Select.Plain TextArea SectionNavigation TreeItem TreeItem.Grid TreeItem.Base TreeItem.Grid.Content.PaddingBlock Timeline.Primary.Tools.PaddingBlock TreeGrid.Primary.Header.PaddingBlock Board.Primary.Tools.PaddingBlock DiffViewer.Primary.File.Region.Header.Container.PaddingBlock DiffViewer.Split.File.Region.Header.Container.PaddingBlock CodeViewer.Primary.Lines.PaddingBlock MarkdownViewer.Primary.FlowNode.PaddingBlock MarkdownViewer.Primary.Notice.PaddingBlock",
+      "Dependency.Primary.Tools.PaddingBlock Checkbox RadioButton ChangedFileItem CommitHistoryItem.Compact.Row.Container.PaddingBlock ListItem.Compact Table Select.Plain TextArea SectionNavigation TreeItem TreeItem.Grid TreeItem.Base TreeItem.Grid.Content.PaddingBlock Timeline.Primary.Tools.PaddingBlock TreeGrid.Primary.Header.PaddingBlock Board.Primary.Tools.PaddingBlock DiffViewer.Primary.File.Region.Header.Container.PaddingBlock DiffViewer.Split.File.Region.Header.Container.PaddingBlock CodeViewer.Primary.Lines.PaddingBlock MarkdownViewer.Primary.FlowNode.PaddingBlock MarkdownViewer.Primary.Notice.PaddingBlock",
     "Structural.Cell.PaddingInline":
       "Dependency.Primary.Tools.PaddingInline Checkbox RadioButton Table Select.Plain SectionNavigation RadioGroup CheckboxGroup ExecutionMonitor.Primary.Trigger.PaddingInline TreeItem TreeItem.Grid TreeItem.Base TreeItem.Timeline.NameArea.PaddingInline TreeGrid.Primary.Header.PaddingInline CodeViewer.Primary.LineNumber.PaddingInline DiffViewer.Primary.LineNumber.PaddingInline DiffViewer.Primary.Mark.PaddingInline DiffViewer.Split.LineNumber.PaddingInline DiffViewer.Split.Mark.PaddingInline MarkdownViewer.Primary.FlowNode.PaddingInline Timeline.Primary.Corner.PaddingInline Timeline.Primary.All.PaddingInline",
     "Interactive.Field.PaddingInline":
@@ -519,7 +529,7 @@ test("配置の間隔・入力・浮遊面・分布の余白はそれぞれ自�
     "Interactive.Item.PaddingInline":
       "ListItem ListItem.Compact ListItem.Base List.Section.Header.PaddingInline",
     "Interactive.Item.PaddingBlock":
-      "ListItem ListItem.Compact ListItem.Base List.Section.Header.PaddingBlock",
+      "ListItem ListItem.Base List.Section.Header.PaddingBlock",
   };
   for (const [part, owners] of entriesOf(expectedUses)) {
     const next = compile(undefined, undefined, rolesWith({ [part]: px(23) })),
@@ -599,6 +609,8 @@ test("文字は9つの視覚階層の標準書式36件と、weight・tone が選
     "Weight.FontWeight.Medium": "Typography.Medium.FontWeight",
     "Weight.FontWeight.Semibold": "Typography.Semibold.FontWeight",
     "Weight.FontWeight.Bold": "Typography.Bold.FontWeight",
+    "Tone.Fill.Strong": "Structural.Strong.Color",
+    "Tone.Fill.Secondary": "Structural.Secondary.Color",
     "Tone.Fill.Muted": "Structural.Muted.Color",
     "Tone.Fill.Increase": "Change.Added.Color",
     "Tone.Fill.Decrease": "Change.Removed.Color",
@@ -662,14 +674,16 @@ test("文字は9つの視覚階層の標準書式36件と、weight・tone が選
           e.owner === "Badge" && e.part === "Mark" && e.property === "Fill",
       )
       .map((e) => e.state),
-    ["Accent", "Success", "Warning", "Error", "Muted"],
+    ["Accent", "Success", "Warning", "Error", "Quiet"],
   );
   assert(
     !input.entries.some((e) => e.owner === "Badge" && e.state === "Neutral"),
   );
   assert(
     !input.entries.some((e) =>
-      /(Good|Warn|Bad|Focus|Muted|Accent)(Mark|Segment|Legend)$/.test(e.part),
+      /(Good|Warn|Bad|Focus|Muted|Secondary|Accent)(Mark|Segment|Legend)$/.test(
+        e.part,
+      ),
     ),
   );
   // 件数の色は、件数の部品だけが持つ。

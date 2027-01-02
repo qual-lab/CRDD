@@ -11,7 +11,7 @@ export default {
  },
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr("Text","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Text","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Container","PaddingInline","Value.16px"),
    attr("Container","PaddingBlock","Value.16px"),
    attr("Container","Gap","Base.Interactive.Control.Gap"),

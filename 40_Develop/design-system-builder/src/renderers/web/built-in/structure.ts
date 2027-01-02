@@ -72,6 +72,7 @@ const base = [
   "input.ui-input:where(:not([type=checkbox],[type=radio])){padding:1px 2px}",
   "textarea.ui-input{display:block;resize:vertical}",
   ".ui-input:is([type=checkbox],[type=radio]){flex:none}",
+  ".ui-input::placeholder{color:var(--hint-fill,inherit);opacity:1}",
   // 検索語を消す操作は、定義が置く。
   ".ui-input::-webkit-search-cancel-button{display:none}",
   "label.ui-region:has(.ui-input:is([type=checkbox],[type=radio])){cursor:pointer}",
@@ -105,6 +106,8 @@ const flow = [
   ":is([data-columns=Two],[data-columns=Three],[data-columns=Four])>*{flex:0 0 var(--column-size)}",
   // 帯の中で、ほかの領域の後の行を幅いっぱいに使う。
   "[data-placement=Below]{order:1;inline-size:100%}",
+  // 行の末尾へ寄せる。前の空きを自身が持つため、折り返した行でも末尾にそろう。
+  "[data-placement=End]{margin-inline-start:auto}",
   "[data-scrollbar=Hidden]{scrollbar-width:none}",
   "[data-scrollbar=Hidden]::-webkit-scrollbar{display:none}",
   // 縦積みの子は中身の高さのまま並べる。残りの高さを使う子は HeightMode の Fill で示す。
@@ -133,6 +136,10 @@ const sizes = [
   "[data-rule][data-height=Fill]{block-size:auto}",
   `${column}:is([data-height=Fixed],[data-height=Hug]){flex:0 0 auto}`,
 ].map((x) => `${sized} ${x}`);
+/** 末尾を残して始まりを省く文字（lines の OneEnd）。並びの向きを逆にするため、前後の見えない印（LRM）で、記号と数字の位置を保つ。 */
+const ends = [
+  '.system.system [data-lines=OneEnd]::before,.system.system [data-lines=OneEnd]::after{content:"\\200e"}',
+];
 /** 見せ方。どの部品の根でも、自身の並べ方や状態の規則より優先する。 */
 const shown = [
   ".system [data-visibility=Hidden]{visibility:hidden!important}",
@@ -152,4 +159,10 @@ const shown = [
   ".system [data-corners=End]{border-start-start-radius:0!important;border-end-start-radius:0!important}",
   ".system .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
 ];
-export const structureCSS = [...base, ...flow, ...sizes, ...shown].join("\n");
+export const structureCSS = [
+  ...base,
+  ...flow,
+  ...sizes,
+  ...ends,
+  ...shown,
+].join("\n");

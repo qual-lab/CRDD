@@ -265,7 +265,22 @@
  },
  "Layout.ShownRegion": {
   "draft": "表示する領域",
-  "description": "狭い幅で、見せる領域を選ぶ切替の名前"
+  "description": "見せる領域を選ぶ切替の名前"
+ },
+ "Layout.OnlyRegion": {
+  "draft": "{name}のみ表示",
+  "description": "左右に並べた領域の、片方だけを見せる選択肢の名前",
+  "parameters": {
+   "name": {
+    "type": "text",
+    "example": "一覧",
+    "note": "見せる領域の名前"
+   }
+  }
+ },
+ "Layout.SideBySide": {
+  "draft": "左右に並べる",
+  "description": "左右の領域を両方見せる選択肢の名前"
  },
  "Layout.Contents": {
   "draft": "{name}の内容",

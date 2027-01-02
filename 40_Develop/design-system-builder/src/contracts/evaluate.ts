@@ -185,7 +185,15 @@ export function evaluator(
       )
     )
       return null;
-    const next = link[1] ? find(link[1], rest) : find(link[0], rest.slice(1));
+    // 値をここが持つときは、型だけを利用先から受け取る。ほかの Variant は、この値を参照していることがある。
+    const held = ["", must(rest.at(-1))].some((state) => {
+      const own = node.m?.[(state ? rest.slice(0, -1) : rest).join(".")];
+      return (
+        own && !nearOf(own, state) && (own.s ? own.s.includes(state) : !state)
+      );
+    });
+    const next =
+      link[1] && !held ? find(link[1], rest) : find(link[0], rest.slice(1));
     if (!next) return null;
     const path = (next.state ? rest.slice(0, -1) : rest).join("."),
       kept = node.m?.[path];

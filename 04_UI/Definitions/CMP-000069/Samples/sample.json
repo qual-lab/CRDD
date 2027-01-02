@@ -5,7 +5,7 @@
   "viewpoint": "表示を切り替え、更新し、タイトル・表示の切替・右側の操作が幅に応じてどこに並ぶか確認します。",
   "format": "arrangement"
  },
- "properties": {"view": "list", "detail": true},
+ "properties": {"view": "list", "shown": "Both"},
  "composition": {
   "part": "Head",
   "of": "PageHeader.Primary",
@@ -30,44 +30,28 @@
      "children": [{"part": "RefreshIcon", "of": "Icon.Small", "props": {"icon": "refresh"}}]
     },
     {
-     "part": "Detail",
-     "of": "IconButton.Primary",
-     "props": {
-      "label": {"$": "choose", "when": {"$": "bind", "path": "detail"}, "to": "詳細を閉じる", "other": "詳細を開く"},
-      "onClick": {
-       "$": "event",
-       "path": "toggle",
-       "args": [{"$": "not", "of": {"$": "bind", "path": "detail"}}]
-      }
-     },
-     "children": [
-      {
-       "part": "DetailIcon",
-       "of": "Icon.Small",
-       "props": {
-        "icon": {
-         "$": "choose",
-         "when": {"$": "bind", "path": "detail"},
-         "to": "close-detail",
-         "other": "open-detail"
-        }
-       }
-      }
-     ]
-    },
-    {
      "part": "Apart",
      "of": "IconButton.Primary",
      "props": {"label": "別タブで開く", "onClick": {"$": "event", "path": "apart"}},
      "children": [{"part": "ApartIcon", "of": "Icon.Small", "props": {"icon": "detach"}}]
+    },
+    {
+     "part": "Shown",
+     "of": "SplitSwitcher.Primary",
+     "props": {
+      "first": "一覧",
+      "second": "詳細",
+      "value": {"$": "bind", "path": "shown"},
+      "onChange": {"$": "event", "path": "arrange"}
+     }
     }
    ]
   }
  },
- "events": {"toggle": [{"set": {"detail": {"$": "raised", "at": 0}}}]},
+ "events": {"arrange": [{"set": {"shown": {"$": "raised", "at": 0}}}]},
  "options": {
   "表示": {"一覧": {"view": "list"}, "日程": {"view": "date"}},
-  "詳細": {"開く": {"detail": true}, "閉じる": {"detail": false}}
+  "見せ方": {"一覧のみ": {"shown": "First"}, "左右": {"shown": "Both"}, "詳細のみ": {"shown": "Second"}}
  },
  "card": {"set": {}},
  "view": {"previewOnly": true, "stacked": true}

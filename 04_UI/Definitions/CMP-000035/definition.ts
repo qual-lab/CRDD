@@ -49,7 +49,7 @@ export default {
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color")),
    attr("FocusRing","Width","Base.Interactive.Focus.Width"),
    // 無効の理由は、無効な Link に焦点を置かずに読めるよう隣に文字で示す。
-   attr("Reason","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Reason","Fill",solid("Base.Structural.Secondary.Color")),
    attr('Reason','FontSize','Base.Typography.XXSmall.FontSize')
   ]}
  },

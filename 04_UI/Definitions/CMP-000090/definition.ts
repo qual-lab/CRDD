@@ -18,7 +18,7 @@ export default {
    extends:{from:'Frame.Base',parts:['Container.MinWidth','Container.MaxWidth','Container.MaxHeight','Container.TranslateX','Container.TranslateY','Container.Rotate','Container.ScaleX','Container.ScaleY','Container.TransformOrigin','Plane.Opacity'],reason:'幅と高さは文字の量と画面の端から決まる。寸法の範囲、変形、透明度を受け継ぐ。位置は起点と画面の端が決め、常に最も手前に出すため、位置と重なり順は受け継がない。出入りはブラウザーの最前面の表示が行い、消える前の姿を保てないため、動きは受け継がない'},
    tokens:[
    attr("Background","Fill",solid("Base.Structural.Floating.Color")),
-   attr("Text","Fill",solid("Base.Structural.Strong.Color")),
+   attr("Text","Fill",solid("Base.Structural.Foreground.Color")),
    attr("Border","Fill",solid("Base.Structural.Outline.Color")),
    attr("Border","Width","Base.Structural.Divider.Width"),
    attr("Border","Style","Value.Solid"),

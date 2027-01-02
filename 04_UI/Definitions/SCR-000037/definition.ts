@@ -10,10 +10,10 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -28,7 +28,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -97,21 +97,21 @@ export default {
  },
  composition:{group:[
   frame('Form',{...stack,Gap:'L6'},[
-   muted('Note',str('Workbench.RegisterRepository.Note')),
+   secondary('Note',str('Workbench.RegisterRepository.Note')),
    unsettled(),
    when(present('told'),{...paragraph('Told',bind('told')),props:{role:'Status'}}),
    input('NewPath',str('Workbench.RepositoryManagement.Path'),'path',{placeholder:'/srv/git/atlas'}),
    frame('CheckActs',row,[button('Check',str('Workbench.RegisterRepository.Check'),event('check'),{disabled:not(present('input.path'))})]),
    when(present('unreadable'),text('Unread','BodyMedium',bind('unreadable'),{role:'Alert'})),
    when(present('place'),{part:'Found',of:'Container.Card',children:[frame('FoundBody',{Gap:'L4',WidthMode:'Fill'},[
-    muted('FoundTitle',str('Workbench.RegisterRepository.Found')),
+    secondary('FoundTitle',str('Workbench.RegisterRepository.Found')),
     pair('FoundOrigin',str('Workbench.RepositoryManagement.Origin'),choose(present('place.origin'),bind('place.origin'),str('Standard.State.Unset'))),
     pairs('FoundPairs',pair('FoundBranch',str('Workbench.WorkspaceManagement.Branch'),bind('place.branch')),pair('FoundHead',str('Workbench.WorkspaceManagement.Head'),bind('place.head')))
    ],{role:'Status'})]}),
    input('NewId',str('Workbench.RepositoryManagement.Id'),'id',{description:str('Workbench.RegisterRepository.Id.Note')}),
    input('NewName',str('Workbench.RepositoryManagement.Name'),'name'),
-   muted('RightNote',str('Workbench.RegisterRepository.RightNote')),
-   when(not(present('place')),muted('CheckFirst',str('Workbench.RegisterRepository.CheckFirst'))),
+   secondary('RightNote',str('Workbench.RegisterRepository.RightNote')),
+   when(not(present('place')),secondary('CheckFirst',str('Workbench.RegisterRepository.CheckFirst'))),
    failure,
    frame('Acts',{...row,Justify:'End'},[button('Cancel',str('Standard.Action.Cancel'),event('requestClose')),button('Save',str('Workbench.RegisterRepository.Save'),event('save'),{disabled:choose('unsure',true,not(present('place')))},'Primary')])
   ]),

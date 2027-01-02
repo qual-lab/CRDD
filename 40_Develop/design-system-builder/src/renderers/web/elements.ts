@@ -18,9 +18,9 @@ export const lineRules: Readonly<Record<Lines, readonly string[]>> = {
   One: one,
   OneEnd: [
     ...one,
+    // 始まりの側があふれるように、並びの向きだけを逆にする。文字の順は、前後に置く印（structure.ts）で保つ。
     "direction:rtl",
-    "text-align:start",
-    "unicode-bidi:plaintext",
+    "text-align:end",
   ],
   Keep: ["white-space:nowrap"],
   // 折り返さない場所に置いても、自身は折り返す。

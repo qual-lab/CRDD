@@ -106,7 +106,7 @@
                     "kind": "solid",
                     "color": {
                       "mix": [
-                        "{Semantic.Base.Structural.Muted.Color}",
+                        "{Semantic.Base.Structural.Secondary.Color}",
                         74,
                         {
                           "colorSpace": "srgb",
@@ -175,7 +175,7 @@
                     "kind": "solid",
                     "color": {
                       "mix": [
-                        "{Semantic.Base.Structural.Muted.Color}",
+                        "{Semantic.Base.Structural.Secondary.Color}",
                         74,
                         {
                           "colorSpace": "srgb",
@@ -204,14 +204,14 @@
                 "$value": [
                   {
                     "color": {
-                  "colorSpace": "srgb",
-                  "components": [
-                    0,
-                    0.7843137254901961,
-                    0.9411764705882353
-                  ],
-                  "alpha": 1
-                },
+                      "colorSpace": "srgb",
+                      "components": [
+                        0,
+                        0.7843137254901961,
+                        0.9411764705882353
+                      ],
+                      "alpha": 1
+                    },
                     "inset": false,
                     "offsetX": {
                       "value": 0,
@@ -241,14 +241,14 @@
                 "$value": [
                   {
                     "color": {
-                  "colorSpace": "srgb",
-                  "components": [
-                    0,
-                    0.7843137254901961,
-                    0.9411764705882353
-                  ],
-                  "alpha": 1
-                },
+                      "colorSpace": "srgb",
+                      "components": [
+                        0,
+                        0.7843137254901961,
+                        0.9411764705882353
+                      ],
+                      "alpha": 1
+                    },
                     "inset": false,
                     "offsetX": {
                       "value": 0,
@@ -269,82 +269,6 @@
                   }
                 ]
               }
-            }
-          },
-          "Running": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.2547450980392157,
-                      0.9273725490196079,
-                      0.703529411764706
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
-          },
-          "Waiting": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.9819607843137256,
-                      0.6337254901960785,
-                      0.2
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
-          },
-          "RunState": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.2547450980392157,
-                      0.9273725490196079,
-                      0.703529411764706
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
-          },
-          "WaitState": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.9819607843137256,
-                      0.6337254901960785,
-                      0.2
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
             }
           }
         }

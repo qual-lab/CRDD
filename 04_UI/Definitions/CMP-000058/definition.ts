@@ -65,7 +65,7 @@ export default {
   empty:'slot?',
   failure:'slot?',
   legend:{type:'slot?',properties:{colors:{type:'Legend.SeriesColor[]',note:'描いた系列の順の、名前と色'}}},
-  colors:{type:'Legend.SeriesColor[]',get:({series,domain,styles}:Scope)=>legendOf(series,assignSeriesColors(styles.Series.Fill,styles.Ground.Fill,domain??series.map(s=>s.id),series)),note:'系列の順の、名前と色。並べ替え・絞り込みで同じ系列の色を変えない'},
+  colors:{type:'Legend.SeriesColor[]',get:({series,domain,styles}:Scope)=>legendOf(series,assignSeriesColors(styles.Series.Fill,styles.Ground.Fill,domain??series.map(s=>s.id),series,'Line')),note:'系列の順の、名前と色。並べ替え・絞り込みで同じ系列の色を変えない'},
   width:{type:'number',state:true,default:0},
   plan:{type:'LinePlan?',get:({width,points,styles,series,colors,observed,max,unit,ticks,height}:Scope)=>width>0&&points?.length?planned(width,points,styles.Point.Width,{series,colors,observed,max,unit,ticks,height}):undefined}
  },
@@ -83,8 +83,8 @@ export default {
    attr("Point","Fill",solid("Base.Structural.Surface.Color"),{role:"Line"}),
    attr("GridLine","Fill",solid("Base.Structural.Divider.Color"),{role:"Line"}),
    attr("Axis","Fill",solid("Base.Structural.Divider.Color"),{role:"Line"}),
-   attr("ObservedLine","Fill",solid("Base.Structural.Muted.Color"),{role:"Line"}),
-   attr("TickLabel","Fill",solid("Base.Structural.Muted.Color")),
+   attr("ObservedLine","Fill",solid("Base.Structural.Secondary.Color"),{role:"Line"}),
+   attr("TickLabel","Fill",solid("Base.Structural.Secondary.Color")),
    attr("TickLabel","FontSize","Base.Typography.XXSmall.FontSize"),
    attr("DataLabel","Fill",solid("Base.Structural.Foreground.Color")),
    attr("Container","Gap","Base.Spacing.L4.Size")

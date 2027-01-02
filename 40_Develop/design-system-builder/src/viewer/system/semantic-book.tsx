@@ -13,7 +13,13 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Formula, Operand } from "../../contracts/color.ts";
+import {
+  type Formula,
+  type Operand,
+  type RGBA,
+  reached,
+  settle,
+} from "../../contracts/color.ts";
 import type { MaterialValue } from "../../contracts/materials.ts";
 import { must } from "../../contracts/must.ts";
 import type { Fill, TokenType } from "../../contracts/token-types.ts";
@@ -134,19 +140,21 @@ export function Paint({ value, type }: { value: unknown; type?: TokenType }) {
     return <>{String(value.value) + value.unit}</>;
   return <>形式未対応</>;
 }
+/** 解決済みの値。識別色は、テーマを持つブランドから引く。 */
+const tokenOf = (m: (typeof modes)[number], k: string) =>
+  m.tokens[k] ??
+  m.usage[k] ??
+  (k === "brand.mark"
+    ? marks[
+        must(
+          Object.keys(semantic).find((b) =>
+            Object.values(must(semantic[b])).includes(m),
+          ),
+        )
+      ]
+    : undefined);
 function getValue(m: (typeof modes)[number], k: string) {
-  const token =
-    m.tokens[k] ??
-    m.usage[k] ??
-    (k === "brand.mark"
-      ? marks[
-          must(
-            Object.keys(semantic).find((b) =>
-              Object.values(must(semantic[b])).includes(m),
-            ),
-          )
-        ]
-      : undefined);
+  const token = tokenOf(m, k);
   if (byKey.get(k)?.property === "Opacity" && typeof token?.$value === "number")
     return <>{Number((token.$value * 100).toFixed(2))}%</>;
   return token ? (
@@ -158,8 +166,14 @@ function getValue(m: (typeof modes)[number], k: string) {
 /** 式の材料。役割はリンク、式の中だけの色は見本で示す。 */
 const material = (x: Operand) =>
   "ref" in x ? name(x.ref) : <Paint value={x.color} />;
-function Made({ f }: { f: Formula }) {
-  const [a, n, b] = f.mix;
+function Made({ f, m }: { f: Formula; m: (typeof modes)[number] }) {
+  const [a, n, b] = f.mix,
+    note = f.against
+      ? reached(
+          f,
+          settle(f, (id) => must(tokenOf(m, id)).$value as RGBA),
+        )
+      : "";
   return (
     <div>
       式　{material(a)}
@@ -172,6 +186,7 @@ function Made({ f }: { f: Formula }) {
         <> の不透明度に {n}% を掛ける</>
       )}
       {f.opaque ? "・混合後に不透明化" : ""}
+      {note ? `・${note}` : ""}
     </div>
   );
 }
@@ -196,7 +211,7 @@ function Trace({
         <strong>{name(k)}</strong>
       )}
       　{getValue(m, k)}
-      {made && <Made f={made} />}
+      {made && <Made f={made} m={m} />}
       {next.map((ref, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: 並びが固定で、ほかに一意の値がない
         <Trace key={i} m={m} k={ref} seen={[...seen, k]} />

@@ -69,7 +69,7 @@
      "group": false,
      "shown": true,
      "status": "未着手",
-     "tone": "Muted",
+     "tone": "Quiet",
      "owner": "山田",
      "due": "4/21"
     },
@@ -78,7 +78,7 @@
      "group": false,
      "shown": true,
      "status": "未着手",
-     "tone": "Muted",
+     "tone": "Quiet",
      "owner": "佐藤",
      "due": "4/24"
     },
@@ -105,11 +105,11 @@
      "group": false,
      "shown": true,
      "status": "未着手",
-     "tone": "Muted",
+     "tone": "Quiet",
      "owner": "—",
      "due": "4/22"
     },
-    {"id": "G-4", "group": true, "shown": true, "status": "未着手", "tone": "Muted", "owner": "", "due": "—"},
+    {"id": "G-4", "group": true, "shown": true, "status": "未着手", "tone": "Quiet", "owner": "", "due": "—"},
     {
      "id": "G-2",
      "group": true,
@@ -126,7 +126,7 @@
      "group": false,
      "shown": true,
      "status": "未着手",
-     "tone": "Muted",
+     "tone": "Quiet",
      "owner": "山田",
      "due": "4/18"
     },
@@ -417,7 +417,7 @@
     {"id": "running", "label": "進行中", "color": "Semantic.Base.Accent.Default.Color"},
     {"id": "waiting", "label": "確認待ち", "color": "Semantic.Base.Functional.Warning.Color"},
     {"id": "blocked", "label": "遅れ", "color": "Semantic.Base.Functional.Error.Color"},
-    {"id": "idle", "label": "未着手", "color": "Semantic.Base.Structural.Muted.Color"}
+    {"id": "idle", "label": "未着手", "color": "Semantic.Base.Structural.Secondary.Color"}
    ],
    "lanes": {
     "通常": [
@@ -5558,7 +5558,7 @@
       {"id": "d11", "title": "予算見積書 · 6月", "draft": "企画室 ／ 第12稿"}
      ],
      "at": "d0",
-     "view": "both",
+     "view": "Both",
      "memo0": "",
      "memo1": "",
      "memo2": "",
@@ -5589,42 +5589,14 @@
          "children": [{"value": "企画資料"}]
         },
         {
-         "part": "DocToggle",
-         "of": "IconButton.Primary",
+         "part": "DocShown",
+         "of": "SplitSwitcher.Primary",
          "props": {
-          "label": {
-           "$": "choose",
-           "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "list"},
-           "to": "詳細を開く",
-           "other": "詳細を閉じる"
-          },
-          "onClick": {
-           "$": "event",
-           "path": "show",
-           "args": [
-            {
-             "$": "choose",
-             "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "list"},
-             "to": "both",
-             "other": "list"
-            }
-           ]
-          }
-         },
-         "children": [
-          {
-           "part": "DocToggleIcon",
-           "of": "Icon.Small",
-           "props": {
-            "icon": {
-             "$": "choose",
-             "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "list"},
-             "to": "open-detail",
-             "other": "close-detail"
-            }
-           }
-          }
-         ]
+          "first": "一覧",
+          "second": "資料",
+          "value": {"$": "bind", "path": "view"},
+          "onChange": {"$": "event", "path": "show"}
+         }
         }
        ]
       },
@@ -5643,7 +5615,7 @@
             "min": 30,
             "visibility": {
              "$": "choose",
-             "when": {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"}},
+             "when": {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "Second"}},
              "to": "Visible",
              "other": "Collapsed"
             }
@@ -5653,7 +5625,7 @@
             "min": 30,
             "visibility": {
              "$": "choose",
-             "when": {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "list"}},
+             "when": {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "First"}},
              "to": "Visible",
              "other": "Collapsed"
             }
@@ -5733,44 +5705,6 @@
                  },
                  "props": {"weight": "Semibold"},
                  "children": [{"value": {"$": "bind", "path": "d.title"}}]
-                },
-                {
-                 "part": "DocWide",
-                 "of": "IconButton.Primary",
-                 "props": {
-                  "label": {
-                   "$": "choose",
-                   "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                   "to": "分割に戻す",
-                   "other": "詳細を全幅で表示"
-                  },
-                  "onClick": {
-                   "$": "event",
-                   "path": "show",
-                   "args": [
-                    {
-                     "$": "choose",
-                     "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                     "to": "both",
-                     "other": "detail"
-                    }
-                   ]
-                  }
-                 },
-                 "children": [
-                  {
-                   "part": "DocWideIcon",
-                   "of": "Icon.Small",
-                   "props": {
-                    "icon": {
-                     "$": "choose",
-                     "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                     "to": "split",
-                     "other": "maximize"
-                    }
-                   }
-                  }
-                 ]
                 }
                ]
               }
@@ -6145,7 +6079,7 @@
       {
        "id": "idle",
        "label": "未着手",
-       "color": "Semantic.Base.Structural.Muted.Color",
+       "color": "Semantic.Base.Structural.Secondary.Color",
        "value": 5,
        "off": false
       }
@@ -6254,7 +6188,7 @@
    "panel": "Structural.PanelSurface.Color",
    "raised": "Structural.Raised.Color",
    "subtle": "Structural.SubtleSurface.Color",
-   "muted": "Structural.Muted.Color",
+   "muted": "Structural.Secondary.Color",
    "divider": "Structural.Divider.Color",
    "outline": "Structural.Outline.Color",
    "accent": "Accent.Default.Color",
@@ -6263,7 +6197,7 @@
    "featured": [
     {"back": "Structural.Canvas.Color", "front": "Structural.Foreground.Color"},
     {"back": "Structural.Surface.Color", "front": "Structural.Foreground.Color"},
-    {"back": "Structural.PanelSurface.Color", "front": "Structural.Muted.Color"},
+    {"back": "Structural.PanelSurface.Color", "front": "Structural.Secondary.Color"},
     {"back": "Accent.Default.Color", "front": "Accent.OnAccent.Color"},
     {"back": "Interactive.Selected.Color", "front": "Interactive.OnSelected.Color"}
    ]

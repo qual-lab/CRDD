@@ -45,7 +45,7 @@
    {"id": "t182", "shown": "TSK-000182", "label": "計測条件を定義", "status": "完了", "tone": "Success"},
    {"id": "t184", "shown": "TSK-000184", "label": "初期描画を短縮", "status": "判断待ち", "tone": "Warning"},
    {"id": "t185", "shown": "TSK-000185", "label": "計測ログを共通化", "status": "完了", "tone": "Success"},
-   {"id": "t186", "shown": "TSK-000186", "label": "結果を比べる", "status": "未着手", "tone": "Muted"}
+   {"id": "t186", "shown": "TSK-000186", "label": "結果を比べる", "status": "未着手", "tone": "Quiet"}
   ],
   "g22": [
    {"id": "t190", "shown": "TSK-000190", "label": "読込みの再試行を整理", "status": "完了", "tone": "Success"},

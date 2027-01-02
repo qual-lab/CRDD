@@ -42,8 +42,35 @@ const part = (
     sample: {},
   });
 };
+/** 共通の役割へ、読取りに必要のない付随の色を足す。 */
+const withFaint = (made: Record<string, string>) => {
+  const at = must(
+      Object.keys(made).find((x) => x.endsWith("/base.tokens.json")),
+    ),
+    tokens = JSON.parse(must(made[at]));
+  tokens.Semantic.Base.Ground.Faint = {
+    Color: {
+      $type: "color",
+      $value: { colorSpace: "srgb", components: [0.3, 0.3, 0.3], alpha: 1 },
+      $description: "付随の色",
+      $extensions: { design: { change: "付随の弱さ", incidental: true } },
+    },
+  };
+  return { ...made, [at]: JSON.stringify(tokens) };
+};
 const files = () => ({
-  ...minimal(),
+  ...withFaint(minimal()),
+  // 読む文字と、付随の色を使う文字を並べて持つ部品。
+  ...part(
+    "CMP-000918",
+    "Label",
+    "styles:{Primary:{tokens:[attr('Background','Fill'," +
+      sheet +
+      "),attr('Caption','Fill'," +
+      ink +
+      "),attr('Extra','Fill',solid('Base.Ground.Faint.Color'))]}}",
+    ["Background", "Caption", "Extra"],
+  ),
   // 面を自分で持つ部品。帯の上に載る前景と、選択中には現れない前景、透ける面の下を宣言する。
   ...part(
     "CMP-000911",
@@ -184,6 +211,14 @@ describe("評価の下地", () => {
       [...new Set(at("Cell / Primary / Caption").map((p) => p.kind + p.need))],
       ["text4.5"],
     );
+  });
+  test("付随の色は合否に数えず、理由と参考の比を残す", () => {
+    const [extra] = at("Label / Primary / Extra"),
+      [caption] = at("Label / Primary / Caption");
+    assert.equal(must(extra).ratio, null);
+    assert.match(must(extra).reason, /付随・装飾/);
+    assert.equal(typeof must(extra).reference, "number");
+    assert.equal(typeof must(caption).ratio, "number");
   });
   test("中で決まる組は、入れた部品の側で一度だけ数える", () =>
     assert.deepEqual(

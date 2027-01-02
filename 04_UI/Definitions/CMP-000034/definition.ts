@@ -17,10 +17,10 @@ const weights=['Regular','Medium','Semibold','Bold']
 const base='Base.Typography.'
 export default {
  kind:'Components',owner:'Text',
- types:{TextTone:['Muted','Increase','Decrease']},
+ types:{TextTone:['Strong','Secondary','Muted','Increase','Decrease']},
  properties:{
   weight:{type:'text?',of:weights,note:'省くと Variant の標準の太さ。置いた側が Text.FontWeight を指定したときは、そちらを使う'},
-  tone:{type:'TextTone?',note:'単独で置く文字の意味の色。省くと置いた場所の色。部品の中の文字の色は、その部品が持つ'},
+  tone:{type:'TextTone?',note:'単独で置く文字の、情報としての強さと意味の色。大きさ・太さとは別に決める。Strong は最初に認識してほしいもの、Secondary は主情報の説明、Muted は必要なときだけ参照する付随情報。省くと置いた場所の色。部品の中の文字の色は、その部品が持つ'},
   lines:{type:'text?',of:['One','OneEnd','Keep','Anywhere','Natural','Two','Written','SourceWrapped'],note:'文字の収め方。省くと置いた場所に従う'},
   role:{type:'text?',of:['Block','Paragraph','Heading1','Heading2','Heading3','Strong','Code','Status','Alert'],note:'文字の意味。省くと、文の一部。大きさとは別に決める'},
   children:'slot'
@@ -33,7 +33,7 @@ export default {
   attr('Text','LineHeight',base+scale+'.LineHeight'),
   // weight で選ぶ太さと、tone で選ぶ意味の色。指定がなければ、太さは Variant の標準、色は置いた場所の文字色のまま。
   attr('Weight','FontWeight',Object.fromEntries(weights.map(w=>[w,base+w+'.FontWeight'])),{kinds:true}),
-  attr('Tone','Fill',{Muted:solid('Base.Structural.Muted.Color'),Increase:solid('Base.Change.Added.Color'),Decrease:solid('Base.Change.Removed.Color')},{role:'Text',kinds:true})
+  attr('Tone','Fill',{Strong:solid('Base.Structural.Strong.Color'),Secondary:solid('Base.Structural.Secondary.Color'),Muted:solid('Base.Structural.Muted.Color'),Increase:solid('Base.Change.Added.Color'),Decrease:solid('Base.Change.Removed.Color')},{role:'Text',kinds:true})
  ]}])),
  composition:{part:'Text',of:'@Text',
   props:{

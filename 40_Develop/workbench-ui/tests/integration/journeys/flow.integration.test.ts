@@ -285,9 +285,14 @@ test("狭い幅で段を持つ画面は、どれも、詳細の段から一覧�
   );
   assert.ok(new Set(sides.map((x) => x.id)).size > 5);
   for (const { id, m } of sides) {
-    const order = (x: string) => Number(/#(\d+)$/.exec(x)?.[1]);
-    if (/#\d+$/.test(m.to))
-      assert.equal(order(m.to), order(m.from) - 1, `${id} ${m.from}→${m.to}`);
+    const up = sceneOf(m.from)?.up,
+      order = (x: string) =>
+        book.flows
+          .flatMap((f) => f.scenes)
+          .filter((s) => s.kind === "stage" && s.up === up)
+          .findIndex((s) => s.id === x);
+    assert.ok(order(m.to) >= 0, `${id} ${m.to}`);
+    assert.equal(order(m.to), order(m.from) - 1, `${id} ${m.from}→${m.to}`);
   }
 });
 test("移動の両端は一覧にある場面で、主表示へは最初に見える段へ着く", () => {

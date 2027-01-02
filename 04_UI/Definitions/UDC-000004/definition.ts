@@ -22,7 +22,7 @@ export default {
  },
  styles:{
   Primary:{extends:{from:'ListItem.Detailed',parts:['@Frame.Base'],reason:'外枠は部位 Row が引き受ける'},tokens:[
-   attr("Due","Fill",{"Overdue":solid("Base.Functional.Error.Color"),"Today":solid("Base.Functional.Warning.Color"),"Later":solid("Base.Structural.Muted.Color")},{kinds:true}),
+   attr("Due","Fill",{"Overdue":solid("Base.Functional.Error.Color"),"Today":solid("Base.Functional.Warning.Color"),"Later":solid("Base.Structural.Secondary.Color")},{kinds:true}),
    attr('OverdueLabel.Text','FontWeight','Base.Typography.Semibold.FontWeight'),
    attr('Due.Text','FontWeight','Base.Typography.Regular.FontWeight')
   ]}

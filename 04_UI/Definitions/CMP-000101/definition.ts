@@ -132,7 +132,7 @@ export default {
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
    attr("Container","Gap","Base.Structural.Tight.Gap"),
    attr("Text","Fill",solid("Base.Structural.Foreground.Color")),
-   attr("Weekday","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Weekday","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Cell","Height","Base.Interactive.Control.Height"),
    attr("Day","Radius","Base.Interactive.Control.Radius"),
    attr("DayBackground","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ActionHover.Color"),"Pressed":"@Hover","Disabled":"@Default","Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":solid("Base.Interactive.SelectedHover.Color"),"SelectedPressed":"@SelectedHover","SelectedDisabled":"@Selected"}),
@@ -140,7 +140,7 @@ export default {
    attr("DayBorder","Width",{"Default":"Value.0","Selected":"Base.Structural.Divider.Width"}),
    attr("DayBorder","Fill",solid("Base.Interactive.OnSelected.Color")),
    attr("DayName","Fill",{"Default":solid("Base.Structural.Foreground.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")}),
-   attr("OutsideName","Fill",{"Default":solid("Base.Structural.Muted.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")}),
+   attr("OutsideName","Fill",{"Default":solid("Base.Structural.Secondary.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")}),
    attr("TodayName","Fill",{"Default":solid("Base.Accent.Default.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")}),
    attr("Day","Opacity",{"Default":"Value.1","Disabled":"Base.Interactive.Disabled.Opacity"}),
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color")),

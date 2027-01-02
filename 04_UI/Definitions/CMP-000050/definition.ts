@@ -40,7 +40,7 @@ export default {
    // 見出しは上に残るため、半透明の Raised を不透明な Canvas に重ねて下の行を透かさない。
    attr("Header","Fill",solid("Base.Structural.Raised.Color"),{role:"Surface"}),
    attr("HeaderBase","Fill",solid("Base.Structural.Canvas.Color"),{role:"Surface"}),
-   attr("HeaderText","Fill",solid("Base.Structural.Muted.Color")),
+   attr("HeaderText","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Header","PaddingInline","Base.Structural.Cell.PaddingInline"),
    attr("Header","PaddingBlock","Base.Structural.Cell.PaddingBlock"),
    attr("Header","ColumnGap","Base.Structural.Tight.Gap"),

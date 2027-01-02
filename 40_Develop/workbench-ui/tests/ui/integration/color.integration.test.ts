@@ -375,6 +375,30 @@ test("誤った指定を、ID と経路を示して拒む", () => {
       /参照の循環/,
     ],
     [
+      "対比を確かめる面を通る循環",
+      set(accent, {
+        mix: [white, 50, white],
+        against: { on: [`{${focus}}`], least: 3 },
+      }),
+      /参照の循環/,
+    ],
+    [
+      "対比を確かめる面の参照切れ",
+      set(accent, {
+        mix: [white, 50, white],
+        against: { on: [`{${B}Accent.Missing.Color}`], least: 3 },
+      }),
+      /参照先がない .*Accent\.Missing/,
+    ],
+    [
+      "透けた面だけで対比を確かめる",
+      set(accent, {
+        mix: [white, 50, white],
+        against: { on: [{ ...white, alpha: 0.1 }], least: 3 },
+      }),
+      /Accent\.Default\.Color：against の on は、透けない面から書く/,
+    ],
+    [
       "自己参照",
       set(accent, `{${accent}}`),
       /sky .*Accent\.Default\.Color：自分自身の参照/,

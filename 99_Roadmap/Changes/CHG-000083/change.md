@@ -118,8 +118,11 @@ Builder の、旧版の保護・同時の実行・試験の負荷の改善と、
 異常時の処理、画面遷移の抽出の時間、生成物の重複の見直しと実測は、[異常時の処理・生成の速さ・生成物の重複の見直し](ui-review/messages-and-transitions.md#generation-review)に記録する。
 生成物の構造、遷移の抽出、製品へ組み込む描画（UI-lib）、試験の持ち主の見直しは、[その記録](ui-review/messages-and-transitions.md#structure-review)に記録する。
 遷移の抽出の残件の是正、質感（Material）の拡張、共通キャンバスの導入（⑥-A〜⑥-E）は、[その記録](ui-review/canvas-and-material.md)に記録する。
+文字と図柄の色の5段階、機能色、系列と進み具合の自動配色の見直しは、[その記録](ui-review/semantic-color-migration.md#hierarchy)に記録する。
+左右の見せ方の切替の統一と、ソース管理の配置・情報密度の見直しは、[その記録](ui-review/split-and-density.md)に記録する。
 Workbench の共通枠と全33画面の設計（⑥）は、[Workbenchの共通枠と全画面の設計](ui-review/workbench-shell.md)に記録する。
 人のレビューは、その[案内](ui-review/workbench-shell.md#human-review)から始める。
+既存の部品・属性・値・構成を探してから実現方法を選ぶ規則は、[構成要素の分析](ui-review/25_UI.md#existing-means)に加え、[理由と机上の確認](ui-review/review-results.md#existing-means)を残した。
 新しく作るときの規定12項目・手順・終える条件は、[規則改定案の基盤の規定](ui-review/25_UI.md#foundation-rules)にまとめた。
 
 ### 色の割当の再整理とColor Palette（2026-12-27）

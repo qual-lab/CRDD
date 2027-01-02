@@ -32,6 +32,7 @@ export default {
    attr("Cell","PaddingInline","Base.Structural.Cell.PaddingInline"),
    attr("Cell","PaddingBlock","Base.Structural.Cell.PaddingBlock"),
    attr("RowDivider","Fill",solid("Base.Structural.Divider.Color"),{side:"BlockEnd"}),
+   attr("HeaderText","Fill",solid("Base.Structural.Secondary.Color")),
    attr("HeaderText","FontWeight","Base.Typography.Bold.FontWeight"),
    attr("HeaderBackground","Fill",solid("Base.Structural.Surface.Color"))
   ]}
@@ -40,7 +41,7 @@ export default {
  composition:{part:'Container',of:'@Region',props:{role:'Region',label:bind('label'),tabStop:true},appearance:{Scroll:'Both',MaxWidth:{value:100,unit:'%'}},children:[
   {part:'Grid',of:'@Region',props:{role:'Table'},appearance:{Tracks:'Content',WidthMode:'Fill'},children:[
    {part:'Head',of:'@Region',props:{role:'RowGroup'},children:[{part:'HeaderRow',of:'@Region',props:{role:'Row'},children:[
-    {part:'Cell',id:'HeaderCell',of:'@Region',each:{of:bind('heads'),as:'head',key:bind('head.id')},props:{role:'ColumnHeader'},appearance:{...line,Background:{Fill:style('HeaderBackground.Fill')},FontWeight:style('HeaderText.FontWeight'),TextAlign:bind('head.align')},children:[{value:bind('head.content')}]}
+    {part:'Cell',id:'HeaderCell',of:'@Region',each:{of:bind('heads'),as:'head',key:bind('head.id')},props:{role:'ColumnHeader'},appearance:{...line,Background:{Fill:style('HeaderBackground.Fill')},Text:{Fill:style('HeaderText.Fill')},FontWeight:style('HeaderText.FontWeight'),TextAlign:bind('head.align')},children:[{value:bind('head.content')}]}
    ]}]},
    {part:'Body',of:'@Region',props:{role:'RowGroup'},children:[
     {part:'Row',of:'@Region',each:{of:bind('lines'),as:'row',key:bind('row.id')},props:{role:'Row'},children:[

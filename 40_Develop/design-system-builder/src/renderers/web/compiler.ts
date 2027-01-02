@@ -155,7 +155,8 @@ const expressionsOf = (open: Open): Record<string, string | string[]> =>
         t.$value,
         (r) => `{${r.id}}`,
         (_, v) => {
-          if (isFormula(v)) list.push(formulaCSS(v));
+          // 面との対比で割合を決める式は CSS の式で表せない。値は解決した成分で書く。
+          if (isFormula(v) && !v.against) list.push(formulaCSS(v));
           return v;
         },
       );

@@ -24,7 +24,9 @@ import {
 } from "../../../../design-system-builder/tests/support/official.ts";
 const { resolve } = await load("resolver/resolve");
 const { roles } = await load("@product/roles");
-const { palette, contrasts, over, distance } = await load("resolver/palette");
+const { settle } = await load("contracts/color");
+const { palette, contrasts, contrast, over, distance } =
+  await load("resolver/palette");
 
 // Color Palette の集計。画面と同じ関数の結果を、別の数え方と突き合わせる。
 const input = resolve(),
@@ -32,7 +34,7 @@ const input = resolve(),
   of = (t, r = input) => palette(r, "crdd", t),
   B = "Semantic.Base.";
 
-test("今の配色では、評価できる文字がすべて基準に届く", () => {
+test("今の配色では、評価できる文字と図柄がすべて基準に届く", () => {
   for (const t of themes)
     assert.deepEqual(
       contrasts(of(t))
@@ -42,18 +44,43 @@ test("今の配色では、評価できる文字がすべて基準に届く", ()
       t,
     );
 });
-test("選択中のホバーは、選択中とも、選択していないホバーとも見分けられる", () => {
-  // 見分けの目安は、OKLab の距離 0.02。
+test("選択中は左の線で見分けられ、面も、ポインターを重ねると変わる", () => {
   for (const t of themes) {
     const k = (n) => input.semantic.crdd[t].tokens[`${B + n}.Color`].$value,
-      c = k("Structural.Canvas"),
-      [s, h, a] = ["Selected", "SelectedHover", "ActionHover"].map((n) =>
-        over(k(`Interactive.${n}`), c),
+      panel = over(k("Structural.PanelSurface"), k("Structural.Canvas")),
+      [hover, chosen, both] = ["ItemHover", "Selected", "SelectedHover"].map(
+        (n) => over(k(`Interactive.${n}`), panel),
       );
-    assert(
-      distance(s, h) >= 0.02 && distance(a, h) >= 0.02,
-      `${t} ${distance(s, h)} ${distance(a, h)}`,
-    );
+    // ホバーと選択は、面ではなく線で見分ける。線は図柄の基準に届かせる。
+    for (const face of [chosen, both])
+      assert(contrast(k("Interactive.Indicator"), face) >= 3, t);
+    for (const [name, a, b, least] of [
+      ["ホバー", panel, hover, 0.02],
+      ["選択", panel, chosen, 0.02],
+      ["選択中のホバー", chosen, both, 0.007],
+      ["ホバーと選択中のホバー", hover, both, 0.01],
+    ] as const)
+      assert(distance(a, b) >= least, `${t} ${name} ${distance(a, b)}`);
+  }
+});
+test("進み具合の棒は、全テーマで溝と3以上の対比を持ち、足りているテーマでは元の割合のままにする", () => {
+  for (const t of themes) {
+    const m = input.semantic.crdd[t],
+      value = (n) => m.tokens[`${B + n}.Color`].$value,
+      // 画面に出る 8 ビットの色で比べる。
+      shown = (c) => ({
+        ...c,
+        components: c.components.map((v) => Math.round(v * 255) / 255),
+      }),
+      ratio = (c) => contrast(shown(c), shown(track)),
+      bar = value("Data.Progress"),
+      track = over(value("Data.ProgressTrack"), value("Structural.Canvas")),
+      { against, ...plain } = m.formulas[`${B}Data.Progress.Color`],
+      first = settle(plain, (id) => m.tokens[id].$value).color;
+    assert.equal(against.least, 3, t);
+    assert(ratio(bar) >= 3, `${t} ${ratio(bar)}`);
+    if (ratio(first) >= 3) assert.deepEqual(bar, first, t);
+    else assert.notDeepEqual(bar, first, t);
   }
 });
 test("強調文字を変えても、文字色として参照する場所のほかは変わらない", () => {

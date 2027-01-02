@@ -23,6 +23,11 @@
 |---|---|---|
 | Primary | 日／週など、標準の操作高 | 36px |
 | Compact | 名称列の幅の小／中／大など、小さい寸法 | 30px |
+| Icon | 名前を省いても形で区別できる選択肢を、場所を取らずに置く | 36px（項目は幅32px） |
+
+Icon では図柄（icon）だけを描き、名前は読み上げと、触れたときのツールチップに使う。
+形だけで区別できない選択肢には使わない。
+左右の領域の見せ方を切り替えるときは、図柄と順を決めた [Split Switcher](../CMP-000103/component_definition.md) を使う。
 
 ## 設計根拠
 
@@ -49,6 +54,8 @@ Segment は既存の Button 等を再利用できるか確認する。
 Variations で焦点を重ねる枠も、焦点が入る項目と同じ項目に描き、Hover・Pressed を付ける比較の項目（日・中）とは分ける。
 
 ## 履歴
+
+図柄だけを並べる Variant（Icon）を加えた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/split-and-density.md)）。
 
 第2版（候補）　意匠と配置の差は、定義から生成する公開入力 appearance（部位 → 属性 → 状態）で受ける。
 選択肢を options（id・label・disabled）、変更の通知を onChange にした（旧 change）。

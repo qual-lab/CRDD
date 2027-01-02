@@ -985,6 +985,35 @@
       ]
     },
     {
+      "symbolId": "workbench-ui.test.system.ui-charts",
+      "kind": "test-suite",
+      "path": "tests/ui/system/charts.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.built-in.structure"
+      ]
+    },
+    {
+      "symbolId": "workbench-ui.test.system.ui-split",
+      "kind": "test-suite",
+      "path": "tests/ui/system/split.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.built-in.structure",
+        "design-system-builder.renderers.web.elements"
+      ]
+    },
+    {
       "symbolId": "workbench-ui.test.system.ui-dates",
       "kind": "test-suite",
       "path": "tests/ui/system/dates.system.test.ts",

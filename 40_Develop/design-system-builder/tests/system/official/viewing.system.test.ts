@@ -53,6 +53,7 @@ const shown = (seen) =>
       unit = found[1] === "color" ? 255 : 1;
     return [r * unit, g * unit, b * unit, a * 255].map(Math.round).join();
   });
+const color = (v) => [...v.components.map((c) => c * 255), v.alpha].join(", ");
 const part = (page) => p.join(output, "Products/Workbench", page);
 describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
   test("案の説明と、変更履歴の版が、実物の版と一致する", () => {
@@ -760,14 +761,8 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
         [],
       );
       // 画面が使わない Variant だけの部品には、経由を示さない。
-      // 画面は Text Field の Search を直接は置かない。
-      assert.deepEqual(
-        unreached,
-        [
-          ["TextField", "Icon"],
-          ["TextField", "IconButton"],
-        ].map((pair) => pair.map(idOf).join(" ")),
-      );
+      // 画面は Text Field の Search も直接置くため、Search だけが使う図柄と消去の操作にも経由を示す。
+      assert.deepEqual(unreached, []);
       assert(
         await run(
           () =>
@@ -912,7 +907,7 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
               row: style(row),
               path: style(
                 row.querySelector(
-                  trial ? "small" : ".list-item-supporting-text",
+                  trial ? "small" : ".changed-file-item-path .text",
                 ),
               ),
               mark: style(
@@ -933,10 +928,19 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
           "Screens/SCR-000021/index.html?mode=preview",
           false,
         );
-        const expected = structuredClone(trial);
+        // 面の塗りと文字の太さは選定版と比べる。文字の色と、選んだ行の面は選定の後に改めたため、今の役割の色と比べる。
+        const expected = structuredClone(trial),
+          value = (id) =>
+            valueAt(input, `Semantic.${id}`, { brand: "crdd", theme }).$value,
+          role = (id) => `rgba(${color(value(`Base.${id}.Color`))})`;
+        expected.row[0] = expected.toggle[0] = role("Structural.Foreground");
+        expected.row[1] = role("Interactive.Selected");
+        // 一段の行は、ファイル名を中くらいの太さで示す。選定版は行そのものの太さを読む。
+        expected.row[2] = "500";
+        expected.path[0] = role("Structural.Secondary");
+        expected.mark[0] = `rgba(${color(value("Components.ChangedFileItem.Primary.Status.Fill.Modified")[0].color)})`;
         if (theme === "default") {
-          // 選定版は従来のCSS混合、画面側は混合後の色だけを不透明化。
-          // 変更記号Mはその後にもう一度混色する。ブラウザの丸めと定義値を区別する。
+          // 選定版の主操作の面は CSS の混色、画面は混ぜた後の色を不透明にした値。丸めと定義の値を区別する。
           const [before, after] = await run(() => {
             const el = document.createElement("span");
             document.body.append(el);
@@ -945,27 +949,22 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
               if (!el.style.color) throw Error(css);
               return getComputedStyle(el).color;
             };
-            const frost = "rgba(236,248,255,.97)";
-            const tone = (a, p, opaque) => {
-              if (!opaque) return `color-mix(in srgb,rgb(${a}) ${p}%,${frost})`;
-              const w = (100 - p) * 0.97;
-              return `color(srgb ${a.map((c, i) => (c * p + [236, 248, 255][i] * w) / ((p + w) * 255)).join(" ")})`;
-            };
+            const w = 28 * 0.97;
             try {
-              return [false, true].map((opaque) => ({
-                primary: computed(tone([70, 210, 255], 72, opaque)),
-                mark: computed(
-                  `color-mix(in srgb,${tone([255, 198, 92], 80, opaque)} 74%,${frost})`,
+              return [
+                computed(
+                  "color-mix(in srgb,rgb(70,210,255) 72%,rgba(236,248,255,.97))",
                 ),
-              }));
+                computed(
+                  `color(srgb ${[70, 210, 255].map((c, i) => (c * 72 + [236, 248, 255][i] * w) / ((72 + w) * 255)).join(" ")})`,
+                ),
+              ];
             } finally {
               el.remove();
             }
           });
-          assert.equal(trial.primary[1], before.primary);
-          assert.equal(trial.mark[0], before.mark);
-          expected.primary[1] = after.primary;
-          expected.mark[0] = after.mark;
+          assert.equal(trial.primary[1], before);
+          expected.primary[1] = after;
         }
         assert.deepEqual(shown(screen), shown(expected), theme);
         await open(part("Components/Button/button.html?theme=") + theme);
@@ -1192,6 +1191,7 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
       const segments = await rings(
         "Components/SegmentedControl/segmented_control.html",
       );
+      // 図柄だけの項目は、文字を持たない label として数える。
       // 排他選択の枠は、選択中で有効な項目（選択中が無効なら最初の有効な項目）に一つだけ描く。
       assert.deepEqual(
         segments
@@ -1199,7 +1199,7 @@ describe("正式な定義の閲覧", { skip, concurrency: 3 }, () => {
           .map((c) => c.where)
           .filter((v, i, a) => a.indexOf(v) === i)
           .sort(),
-        ["label中", "label小", "label日", "label週"],
+        ["label", "label中", "label小", "label日", "label週"],
       );
       await run(() =>
         document.querySelector("#variants .vs-focus input").click(),

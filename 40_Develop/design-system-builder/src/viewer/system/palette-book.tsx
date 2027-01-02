@@ -9,7 +9,7 @@ import { base, prefix, roles } from "@product/roles";
 import { stage } from "@product/stage";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { idOf } from "../../contracts/attributes.ts";
-import type { Operand, RGBA } from "../../contracts/color.ts";
+import { materialsOf, type Operand, type RGBA } from "../../contracts/color.ts";
 import { must } from "../../contracts/must.ts";
 import { groupOfRole } from "../../contracts/roles.ts";
 import { logical } from "../../registry/logical.ts";
@@ -133,7 +133,8 @@ const formulaText = (d: Definition) => {
         +(100 - n).toFixed(4) +
         "%"
       : `${operand(a)} の不透明度 × ${n}%`) +
-    (must(d.formula).opaque ? "（混ぜた後に不透明にする）" : "")
+    (must(d.formula).opaque ? "（混ぜた後に不透明にする）" : "") +
+    (d.reached ? `。${d.reached}` : "")
   );
 };
 const how = (d: Definition) =>
@@ -437,9 +438,8 @@ function DefinitionDetail({ p, id }: { p: Palette; id: string }) {
       .filter(
         (x) =>
           x.alias === id ||
-          x.formula?.mix.some(
-            (m) => !!m && typeof m === "object" && "ref" in m && m.ref === id,
-          ),
+          (x.formula &&
+            materialsOf(x.formula).some((m) => "ref" in m && m.ref === id)),
       )
       .map((x) => x.id);
   const { same, made } = reachOf(p, id),
@@ -805,10 +805,10 @@ function Relations({ p, open }: { p: Palette; open: (k: string) => void }) {
           id,
           d: must(definitionOf(p, id)),
           direct: p.definitions.filter((x) => x.alias === id).length,
-          made: p.definitions.filter((x) =>
-            x.formula?.mix.some(
-              (m) => !!m && typeof m === "object" && "ref" in m && m.ref === id,
-            ),
+          made: p.definitions.filter(
+            (x) =>
+              x.formula &&
+              materialsOf(x.formula).some((m) => "ref" in m && m.ref === id),
           ).length,
           same: same.length,
           through: through.length,
@@ -1345,7 +1345,7 @@ function Review({
                     </>
                   )}
                   {x.reference !== undefined &&
-                    `　一色の下地での参考値 ${x.reference.toFixed(2)}（基準 ${x.need}。画面での合否ではない）`}
+                    `　参考値 ${x.reference.toFixed(2)}（基準 ${x.need}。画面での合否ではない）`}
                 </li>
               ))}
             </ul>

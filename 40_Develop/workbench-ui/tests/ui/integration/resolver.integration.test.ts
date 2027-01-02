@@ -121,6 +121,27 @@ test("識別色との連動はテーマが明示したときだけ。条件の�
   );
   assert.deepEqual(mobile.semantic, base.semantic);
 });
+test("幅の条件の値には、解決した色で書く式を使えない", () => {
+  const canvas = `{${B}Structural.Canvas.Color}`;
+  for (const more of [
+    { opaque: true },
+    { against: { on: [canvas], least: 3 } },
+  ])
+    assert.throws(
+      () =>
+        compile(
+          undefined,
+          undefined,
+          rolesWith({
+            "Interactive.ActionHover.Color@narrow": {
+              mix: [canvas, 50, canvas],
+              ...more,
+            },
+          }),
+        ),
+      /opaque と against を書けない/,
+    );
+});
 test("表示可否・固定・比較・無指定と復帰", () => {
   const f = (list, ...rest) => chooseFrom(list, ...rest),
     p = { one: "1", two: "2" };
@@ -137,8 +158,8 @@ test("操作帯・作業面、ブランド・寸法・半径を相互に固定�
   for (const [id, want] of entriesOf({
     [`${W}Selected`]: "#003239",
     [`${W}Hover`]: "#006571",
-    [`${B}Interactive.Selected.Color`]: "#D4EFEC",
-    [`${B}Interactive.ItemHover.Color`]: "#EDF8F7",
+    [`${B}Interactive.Selected.Color`]: "#ECF8F6",
+    [`${B}Interactive.ItemHover.Color`]: "#F2FAF9",
   }))
     assert.equal(hexOf(base, "lagoon", id), want, id);
   const mark = variant(
@@ -317,7 +338,9 @@ test("操作帯の背景とつまみを、本文や境界の役割と取り違�
     // 明るいテーマのつまみは、補足文字の色へ追従する不透明な色。
     const alt = compile(
       patch({
-        [theme(name)]: { [`${B}Structural.Muted.Color`]: color(0.1, 0.2, 0.3) },
+        [theme(name)]: {
+          [`${B}Structural.Secondary.Color`]: color(0.1, 0.2, 0.3),
+        },
       }),
     );
     assert.notDeepEqual(

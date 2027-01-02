@@ -31,7 +31,7 @@ export default {
    // 状態・進み具合の値・判断待ちの枠の幅。行をまたいで列を揃えるため、状態名（一時停止中）・値（10 / 10 タスク）・判断待ち（判断待ち 99）の最長に合わせる。
    attr("Status","MinWidth","Value.80px"),
    attr("Attention","MinWidth","Value.66px"),
-   attr("Count","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Count","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Attention","Fill",solid("Base.Functional.Warning.Color")),
    attr("Name","Fill",solid("Base.Structural.Strong.Color")),
    attr('Progress.Value','MinWidth','Value.82px'),
@@ -43,7 +43,7 @@ export default {
  // 状態・判断待ちの枠は、行をまたいで列が揃うよう、中身がないときも残す。
  // 名称は残りの幅で省略し、最小の幅まで縮んでも足りないときだけ、右の並びを次の行の右端へ送る。強い色は Milestone だけに付ける。
  composition:{part:'Container',of:'@Region',appearance:{Direction:'Horizontal',Wrap:true,Align:'Baseline',Justify:'End',WidthMode:'Fill',ColumnGap:style('Container.Gap')},children:[
-  {part:'Identifier',of:'Identifier.Primary',props:{value:bind('identifier')}},
+  {part:'Identifier',of:'Identifier.Primary',props:{value:bind('identifier'),essential:true}},
   {part:'Heading',of:'@Region',appearance:choose(equals('level','Milestone'),{WidthMode:'Fill',MinWidth:style('Name.MinWidth'),Text:{Fill:style('Name.Fill')}},{WidthMode:'Fill',MinWidth:style('Name.MinWidth')}),children:[{part:'Name',of:'Text.BodyLarge',props:{lines:'One'},children:[{value:bind('name')}]}]},
   {part:'Meta',of:'@Region',appearance:{Direction:'Horizontal',Wrap:true,Align:'Baseline',ColumnGap:style('Meta.Gap')},children:[
    {part:'Status',of:'@Text',appearance:{WidthMode:'Hug'},children:[{part:'State',of:'Badge.Dot',when:present('status'),props:{tone:bind('status.tone')},children:[{value:bind('status.label')}]}]},

@@ -16,7 +16,7 @@ export default {
  },
  styles:{
   'Primary, Grid, Timeline':{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr("Meta","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Meta","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Name","Fill",solid("Base.Structural.Strong.Color")),
    attr("Meta","ColumnGap","Base.Spacing.L3.Size"),
    attr('TaskName.Text','FontWeight','Base.Typography.Medium.FontWeight'),
@@ -34,8 +34,8 @@ export default {
   {part:'TaskName',of:'Text.BodyLarge',when:equals('level','Task'),props:{lines},children:[{value:bind('name')}]},
   {part:'Heading',of:'@Region',when:not(equals('level','Task')),appearance:choose(equals('level','Milestone'),{Text:{Fill:style('Name.Fill')}}),children:[{part:'Name',of:'Text.BodyLarge',props:{lines},children:[{value:bind('name')}]}]},
   {part:'Meta',of:'@Region',appearance:{Direction:'Horizontal',Wrap:true,Align:'Baseline'},children:[
-   {group:[{part:'Prefix',of:'Identifier.Primary',props:{value:bind('prefix')}},{part:'Slash',of:'@Text',props:{decorative:true},children:[{value:'/'}]}],when:present('prefix')},
-   {part:'Identifier',of:'Identifier.Primary',props:{value:bind('identifier')}},
+   {group:[{part:'Prefix',of:'Identifier.Primary',props:{value:bind('prefix'),essential:true}},{part:'Slash',of:'@Text',props:{decorative:true},children:[{value:'/'}]}],when:present('prefix')},
+   {part:'Identifier',of:'Identifier.Primary',props:{value:bind('identifier'),essential:true}},
    {part:'Status',of:'Badge.Dot',when:present('status'),props:{tone:bind('status.tone')},children:[{value:bind('status.label')}]},
    {part:'Supplement',of:'Text.BodySmall',when:present('supplement'),children:[{value:bind('supplement')}]}
   ]}

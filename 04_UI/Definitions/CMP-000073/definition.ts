@@ -117,11 +117,11 @@ export default {
    attr("Code","FontFamily","Base.Typography.Mono.FontFamily"),
    attr("Code","FontSize","Base.Typography.Code.FontSize"),
    attr("Code","LineHeight","Value.1.65"),
-   // 追加・削除の行は背景を描画面へ混ぜた色（追加は Change.Added 14%、削除は Change.Removed 12%）にし、＋／−の記号と併用する。
-   attr("Line","Fill",{"Added":solid("Mix(Base.Change.Added.Color,14%,Base.Structural.PanelSurface.Color)"),"Removed":solid("Mix(Base.Change.Removed.Color,12%,Base.Structural.PanelSurface.Color)")},{role:"Surface",kinds:true}),
+   // 追加・削除の行は、行番号と注釈が読める濃さの面（Change.AddedSurface・RemovedSurface）にし、＋／−の記号と併用する。
+   attr("Line","Fill",{"Added":solid("Base.Change.AddedSurface.Color"),"Removed":solid("Base.Change.RemovedSurface.Color")},{role:"Surface",kinds:true}),
    attr("Mark","Fill",{"Added":solid("Base.Change.Added.Color"),"Removed":solid("Base.Change.Removed.Color")},{kinds:true}),
    attr("Mark","PaddingInline","Base.Structural.Cell.PaddingInline",{side:"InlineStart"}),
-   attr("LineNumber","Fill",solid("Base.Structural.Muted.Color")),
+   attr("LineNumber","Fill",solid("Base.Structural.Secondary.Color")),
    attr("LineNumber","PaddingInline","Base.Structural.Cell.PaddingInline"),
    // 構文の色は、行の背景を混ぜる前の面に対して対比を確保する。
    attr("Written.Ground","Fill",solid("Base.Structural.PanelSurface.Color")),
@@ -158,7 +158,7 @@ export default {
      {value:choose(equals('trouble','Error'),str('Standard.DiffViewer.Failure'),choose(equals('trouble','Empty'),str('Standard.DiffViewer.Empty'),str('Standard.DiffViewer.Unselected'))),when:not(present('message'))}
     ]}},
    {part:'Entry',of:'@Region',when:not(present('trouble')),each:{of:bind('entries'),as:'entry',key:bind('entry.file.key')},children:[
-    {part:'File',of:'AccordionItem.Primary',omit:[{parts:["Region.Footer","Region.FooterDivider","Disclosure.Toggle"],reason:"ファイルは下部を持たず、開閉は見出し全体で受ける"}],
+    {part:'File',of:'AccordionItem.Primary',omit:[{parts:["Region.Footer","Region.FooterDivider","Disclosure.Trigger","Disclosure.Icon"],reason:"ファイルは下部を持たず、開閉は見出し全体で受ける"}],
      props:{expanded:bind('entry.open'),onExpandedChange:event('turn',bind('entry.file.key'),bind('entry.at'),raised(0))},
      slots:{
       title:[{part:'FileName',of:'@Text',props:{role:'Strong'},children:[{value:bind('entry.file.name')}]}],

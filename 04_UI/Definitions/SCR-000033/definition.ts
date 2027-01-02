@@ -9,14 +9,14 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
 const identifier=(id:string,value:Value,variant='Primary'):Placed=>({part:id,of:'Identifier.'+variant,props:{value}})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -25,7 +25,6 @@ const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
 const sections=(id:string,label:Value,identity:Value,list:readonly Readonly<{id:string;title:Str;content:readonly Placed[]}>[]):Placed=>({part:id,of:'SectionNavigation.Primary',identity,appearance:{Container:{HeightMode:'Fill'},Content:{HeightMode:'Fill'}},props:{label,sections:list.map(x=>({id:x.id,title:x.title,content:nodes(frame(id+x.id,{Gap:'L6',WidthMode:'Fill'},x.content))}))}})
 const bare={Content:{Container:{Scroll:'None',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
 const scrolling={Content:{Container:{Scroll:'Vertical',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
-const widen:Placed=when(not('narrow'),iconButton('Widen',choose(equals('display','detail'),'split','maximize'),choose(equals('display','detail'),str('Workbench.Shared.ShowBoth'),str('Workbench.Shared.Widen')),event('show',choose(equals('display','detail'),'both','detail'))))
 const back:Placed=when(present('origin'),button('Back',bind('origin'),event('goBack')))
 const refresh:Placed=iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update'))
 const unread=(name:Str):Placed=>{
@@ -43,7 +42,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -72,7 +71,7 @@ const listing:Placed={part:'Listing',of:'Container.Panel',props:{label:str('Work
    {...badge('Dirty',str('Workbench.Settings.Dirty'),'Warning'),when:bind('x.changed')}
   ]}}
  ]},
- when(equals('config.works.length',0),frame('NoWorksFrame',{...stack,PaddingBlock:'L6',PaddingInline:'L6'},[muted('NoWorks',str('Workbench.Settings.NoWorks'))]))
+ when(equals('config.works.length',0),frame('NoWorksFrame',{...stack,PaddingBlock:'L6',PaddingInline:'L6'},[secondary('NoWorks',str('Workbench.Settings.NoWorks'))]))
 ]}
 const picked=(id:string,key:'provider'|'model'|'effort',label:Value,options:string):Placed=>field(id,label,'Select.Primary',{value:bind('r.choice.'+key),options:bind(options),onChange:event('pick',bind('r.role'),key,raised()),disabled:not('r.open')})
 const cards:Placed={part:'RoleCard',of:'Container.Card',each:{of:bind('cards'),as:'r',key:bind('r.role')},children:[frame('RoleBody',stack,[
@@ -88,10 +87,10 @@ const reader:Placed={...sections('AiSections',str('Workbench.Settings.Sections')
  {id:'choice',title:str('Workbench.Settings.Section.Choice'),content:[
   cards,
   when(all(equals('workId',''),present('followers')),paragraph('Followers',str('Workbench.Settings.Followers',{names:bind('followers')}))),
-  muted('ChoiceNote',str('Workbench.Settings.Choice.Note'))
+  secondary('ChoiceNote',str('Workbench.Settings.Choice.Note'))
  ]},
  {id:'changes',title:str('Workbench.Settings.Section.Changes'),content:[
-  when(equals('changes.length',0),muted('NoChanges',str('Workbench.Settings.NoChanges'))),
+  when(equals('changes.length',0),secondary('NoChanges',str('Workbench.Settings.NoChanges'))),
   {part:'Change',of:'Container.Card',each:{of:bind('changes'),as:'c',key:bind('c.key')},children:[frame('ChangeBody',stack,[
    strong('ChangeName',bind('c.label')),
    pairs('ChangePairs',pair('Before',str('Workbench.Settings.Before'),bind('c.before')),pair('After',str('Workbench.Settings.After'),bind('c.after'))),
@@ -99,7 +98,7 @@ const reader:Placed={...sections('AiSections',str('Workbench.Settings.Sections')
     button('KeepMine',str('Workbench.Settings.Clash.Mine'),event('decide',bind('c.key'),true),{disabled:present('pending')}),
     button('TakeLatest',str('Workbench.Settings.Clash.Latest'),event('decide',bind('c.key'),false),{disabled:present('pending')})
    ])],when:bind('c.clash')},
-   when(present('c.spread'),muted('Spread',str('Workbench.Settings.Spread',{names:bind('c.spread')})))
+   when(present('c.spread'),secondary('Spread',str('Workbench.Settings.Spread',{names:bind('c.spread')})))
   ])]}
  ]},
  {id:'effect',title:str('Workbench.Settings.Section.Effect'),content:[
@@ -110,7 +109,7 @@ const reader:Placed={...sections('AiSections',str('Workbench.Settings.Sections')
 const acts=(run:Value):Placed=>frame('EditorActs',{...row,Justify:'End'},[button('CancelEdit',choose('model.edit',str('Standard.Action.Cancel'),str('Standard.Action.Close')),event('askClose')),{...button('Apply',run,event('apply'),{disabled:present('pending')},'Primary'),when:bind('model.edit')}])
 const editor:Placed={part:'Editor',of:'Frame.Primary',when:not(reading),appearance:{Container:{WidthMode:'Fill',HeightMode:'Fill',Scroll:'Vertical',Gap:'L6',PaddingInline:'L6',PaddingBlock:'L6'}},children:[
  strong('EditorTitle',choose(equals('mode','add'),str('Workbench.Settings.Add'),choose(equals('mode','rename'),str('Workbench.Settings.Rename'),str('Workbench.Settings.Json')))),
- muted('EditorNote',str('Workbench.Settings.Editor.Note')),
+ secondary('EditorNote',str('Workbench.Settings.Editor.Note')),
  when(equals('mode','add'),field('NewWorkId',str('Workbench.Settings.WorkId'),'TextField.Primary',{value:bind('input.id'),onChange:event('fill','id',raised()),description:str('Workbench.Settings.WorkId.Note')},true)),
  when(any(equals('mode','add'),equals('mode','rename')),field('NewWorkName',str('Workbench.Settings.WorkName'),'TextField.Primary',{value:bind('input.label'),onChange:event('fill','label',raised())},true)),
  when(equals('mode','json'),field('JsonText',str('Workbench.Settings.Json.Label'),'TextArea.Primary',{value:bind('json'),code:true,rows:18,readOnly:not(editable),onChange:event('writeJson')})),
@@ -121,11 +120,10 @@ const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbe
  frame('DetailTop',line,[
   {...identifier('DetailId',bind('workId'),'Copyable'),when:present('work')},
   frame('DetailActs',{...row,Gap:'L3'},[
-   {group:[button('RenameWork',str('Workbench.Settings.Rename'),event('begin','rename')),button('RemoveWork',str('Workbench.Settings.Remove'),event('askRemove'),undefined,'Danger')],when:all(editable,present('work'),reading)},
-   widen
+   {group:[button('RenameWork',str('Workbench.Settings.Rename'),event('begin','rename')),button('RemoveWork',str('Workbench.Settings.Remove'),event('askRemove'),undefined,'Danger')],when:all(editable,present('work'),reading)}
   ])
  ]),
- text('DetailTitle','HeadingSmall',choose(present('work'),bind('work.label'),base),{role:'Heading2'})
+ text('DetailTitle','HeadingSmall',choose(present('work'),bind('work.label'),base),{role:'Heading2',tone:'Strong'})
 ])]},children:[editor,reader]}
 const bar:Placed={...frame('SaveBar',{...line,PaddingBlock:'L4',PaddingInline:'L6'},[
  text('DraftState','BodyMedium',choose(equals('changes.length',0),str('Workbench.Settings.Clean'),str('Workbench.Settings.Unsaved',{count:bind('changes.length')})),{role:'Status'}),
@@ -135,7 +133,7 @@ const bar:Placed={...frame('SaveBar',{...line,PaddingBlock:'L4',PaddingInline:'L
   button('Save',str('Workbench.Settings.Save'),event('save'),{disabled:any(equals('changes.length',0),present('pending'),not(reading))},'Primary')
  ])
 ]),when:bind('model.edit')}
-const page=(id:'General'|'ToolSettings'|'Network',label:Value,...children:readonly Placed[]):Placed=>({part:id,of:'Container.Panel',props:{label,memoryId:concat(bind('memoryId'),' '+id)},appearance:scrolling,children:[frame(id+'Body',{WidthMode:'Fill',Gap:'L6',PaddingInline:'L6',PaddingBlock:'L6'},[...children,muted(id+'ReadOnly',str('Workbench.Settings.Fixed'))])]})
+const page=(id:'General'|'ToolSettings'|'Network',label:Value,...children:readonly Placed[]):Placed=>({part:id,of:'Container.Panel',props:{label,memoryId:concat(bind('memoryId'),' '+id)},appearance:scrolling,children:[frame(id+'Body',{WidthMode:'Fill',Gap:'L6',PaddingInline:'L6',PaddingBlock:'L6'},[...children,secondary(id+'ReadOnly',str('Workbench.Settings.Fixed'))])]})
 const setting=(id:string,label:Value,unit:(value:ReturnType<typeof bind>)=>ReturnType<typeof days>,path:string):Placed=>pair(id,label,choose(path+'.saved',unit(bind(path+'.value')),str('Workbench.Settings.Defaulted',{value:unit(bind(path+'.value'))})))
 const days=(value:ReturnType<typeof bind>)=>str('Workbench.Settings.Days',{value})
 const general:Placed=when(equals('view','general'),page('General',str('Workbench.Settings.View.General'),
@@ -148,14 +146,14 @@ const general:Placed=when(equals('view','general'),page('General',str('Workbench
   when(bind('model.general.administers'),button('ToMigration',str('Workbench.Settings.ToMigration'),event('leave',{to:'migration'}))),
   when(bind('model.general.administers'),button('ToClosure',str('Workbench.Settings.ToClosure'),event('leave',{to:'closure'})))
  ]),
- when(not('model.general.administers'),muted('SharedDenied',str('Workbench.Settings.Shared.Denied')))
+ when(not('model.general.administers'),secondary('SharedDenied',str('Workbench.Settings.Shared.Denied')))
 ))
 const tools:Placed=when(equals('view','tools'),page('ToolSettings',str('Workbench.Settings.View.Tools'),
  strong('HistoryTitle',str('Workbench.Settings.History')),
  pairs('HistoryPairs',setting('HistoryDays',str('Workbench.Settings.HistoryDays'),days,'model.tools.history'),setting('AiHistoryDays',str('Workbench.Settings.AiHistoryDays'),days,'model.tools.aiHistory'),setting('TechnicalDays',str('Workbench.Settings.TechnicalDays'),days,'model.tools.technical')),
  strong('ReviewTitle',str('Workbench.Settings.Review')),
  setting('Fixes',str('Workbench.Settings.Fixes'),value=>str('Workbench.Settings.Times',{value}),'model.tools.fixes'),
- muted('FixesNote',str('Workbench.Settings.Fixes.Note'))
+ secondary('FixesNote',str('Workbench.Settings.Fixes.Note'))
 ))
 const network:Placed=when(equals('view','network'),page('Network',str('Workbench.Settings.View.Network'),
  strong('HostTitle',str('Workbench.Settings.Hosts')),
@@ -171,17 +169,19 @@ const ai:Placed={group:[
   when(present('problem'),{...paragraph('SaveProblem',bind('problem')),props:{role:'Alert'}}),
   {...frame('Moved',line,[paragraph('MovedNote',str('Workbench.Settings.Moved')),button('Rebase',str('Workbench.Settings.Rebase'),event('rebase'))],{role:'Status'}),when:bind('moved')},
   when(equals('model.ai.state','Unset'),paragraph('UnsetNote',str('Workbench.Settings.Unset'))),
-  when(not('model.edit'),muted('AiReadOnly',str('Workbench.Shared.ReadOnly')))
+  when(not('model.edit'),secondary('AiReadOnly',str('Workbench.Shared.ReadOnly')))
  ]),when:any(present('pending'),present('notice'),present('problem'),'moved',equals('model.ai.state','Unset'),not('model.edit'))},
  {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
-  {name:str('Workbench.Settings.List'),min:30,visibility:choose('narrow','Visible',choose(equals('display','detail'),'Collapsed','Visible'))},{name:str('Workbench.Settings.Detail'),min:30}
- ]},children:[listing,detail]},
+     {name:str('Workbench.Settings.List'),min:30,visibility:choose(all(not('narrow'),equals('display','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.Settings.Detail'),min:30,visibility:choose(all(not('narrow'),equals('display','First')),'Collapsed','Visible')}
+    ]},children:[listing,detail]},
  bar
 ],when:all(equals('view','ai'),not(equals('model.ai.state','Failure')))}
 export default {
  id:'SCR-000033',
  name:'Settings',
  types:{
+  Detail:{key:'text',value:'text'},
   LeavePurpose:['Move','SignOut'],
   View:views.map(x=>x.id),
   Status:['Ready','Loading','Failure','Denied'],
@@ -217,17 +217,18 @@ export default {
   Change:{key:'text',work:'text',label:'str',before:'str',after:'str',spread:'text?',clash:'boolean'},
   Input:{id:'text',label:'text'},
   InputKey:['id','label'],
-  Mode:['none','add','rename','json'],
-  Display:['both','detail']
+  Mode:['none','add','rename','json']
  },
  properties:{
   model:{type:'Model',note:'使用中のリポジトリの設定。保存済みの値だけを渡す。下書きは画面が持つ'},
   origin:{type:'str?',note:'元の画面へ戻る操作の文言。参照から着いたときだけ渡す'},
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'選択・位置を覚える名前。本人と使用先が同じ間だけ、同じ名前を渡す'},
-  display:{type:'Display',state:true,default:'both',remember:'memoryId'},
-  view:{type:'View',state:true,default:'ai',remember:'memoryId'},
-  chosenWork:{type:'text',state:true,default:'',remember:'memoryId',note:'選んでいる分類。空の文字は既定値'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
+  initialView:{type:'text?',note:'最初の表示。別に開いた表示が、元の表示から始めるために使う。知らない値なら、いつもの最初の表示'},
+  view:{type:'View',state:true,initial:({initialView}:Pick<Scope,'initialView'>)=>views.find(x=>x.id===initialView)?.id??'ai',remember:'memoryId'},
+  initialWork:{type:'text',default:'',note:'最初に選ぶ分類。別に開いた表示が使う'},
+  chosenWork:{type:'text',state:true,initial:({initialWork}:Pick<Scope,'initialWork'>)=>initialWork,remember:'memoryId',note:'選んでいる分類。空の文字は既定値'},
   step:{type:'number',state:true,default:0,remember:'memoryId',note:'狭い幅で見せる段。0 は一覧、1 は詳細'},
   draft:{type:'Config?',state:true,resets:['memoryId'],note:'保存していない選択。まだ変えていないときは持たない'},
   before:{type:'Config',state:true,initial:()=>empty,resets:['memoryId'],note:'下書きのもとにした、保存済みの選択'},
@@ -261,10 +262,12 @@ export default {
   execute:{args:['Command'],returns:'Outcome',note:'下書きの保存と、結果の照会の要求。渡す側は、いまの版と権限を確かめ直す。成立したら model を替え、版か権限が変わっていれば何もせずに Refused と理由を返す。結果が分からなければ Unknown とし、model.requests に加える'},
   refresh:{returns:'boolean',note:'最新の設定を取り直す要求。取り直せたら true'},
   open:{args:['Reference'],note:'共有環境の、状態・移行・閉鎖の画面へ進む要求'},
-  goBack:{note:'元の画面へ戻る要求'}
+  goBack:{note:'元の画面へ戻る要求'},
+  detach:{args:['Detail[]'],note:'区分と、選択中の分類を添えて、同じ画面を別に開くよう求める'}
  },
  methods:{
-  show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
+  show:{args:['SplitSwitcher.SplitShown'],run:({setDisplay}:Methods,to:Methods['display'])=>setDisplay(to)},
+  reveal:{args:['SplitSwitcher.SplitShown'],note:'広い幅で、その側を隠しているときは、並べた表示へ戻す。入力・結果・焦点を、隠れた側に残さない',run:({narrow,display,setDisplay}:Methods,side:Methods['display'])=>{if(!narrow&&display!=='Both'&&display!==side)setDisplay('Both')}},
   changeView:{args:['text'],note:'区分を替える。下書きと入力は残す',run:({setView}:Methods,id:string)=>setView(id as View)},
   write:{args:['Config'],note:'下書きにする。保存済みの値と同じになったら、下書きをやめる。結果が分からない保存がある間は、変えない',run:({draft,model,setBefore,setClashes,setDraft,setBasis,setNotice,setProblem}:Methods,to:Config)=>{
    if(model.requests.length)return
@@ -291,16 +294,16 @@ export default {
    if(own){setStash([...stash.filter(x=>x.role!==role||x.work!==workId),{role,work:workId,choice:own}]);write({...config,picks:config.picks.filter(x=>x.role!==role||x.work!==workId)});return}
    write(withPick(config,role,workId,stash.find(x=>x.role===role&&x.work===workId)?.choice??pickOf(config,role,'')??none))
   }},
-  begin:{args:['Mode'],note:'入力を開く',run:({config,work,setMode,setInput,setJson,setOpened,setSource,setFailure,setStep,afterUpdate,children}:Methods,mode:Methods['mode'])=>{
+  begin:{args:['Mode'],note:'入力を開く',run:({config,work,setMode,setInput,setJson,setOpened,setSource,setFailure,setStep,afterUpdate,reveal,children}:Methods,mode:Methods['mode'])=>{
    setFailure(undefined);setInput(mode==='rename'&&work?{id:work.id,label:work.label}:blank)
    setSource(()=>config)
    if(mode==='json'){setJson(()=>toJson(config));setOpened(()=>toJson(config))}
-   setMode(mode);setStep(1);afterUpdate(()=>children.Editor?.focus())
+   setMode(mode);setStep(1);reveal('Second');afterUpdate(()=>children.Editor?.focus())
   }},
   fill:{args:['InputKey','text'],run:({setInput}:Methods,key:'id'|'label',value:string)=>setInput(old=>({...old,[key]:value}))},
   writeJson:{args:['text'],run:({setJson}:Methods,value:string)=>setJson(value)},
   askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('DiscardInput',{next:''});else close()}},
-  close:{note:'入力を閉じ、選択の表示へ戻る',run:({setMode,setSource,setFailure,afterUpdate,children}:Methods)=>{setMode('none');setSource(()=>empty);setFailure(undefined);afterUpdate(()=>children.AiSections?.visit('choice'))}},
+  close:{note:'入力を閉じ、選択の表示へ戻る',run:({setMode,setSource,setFailure,afterUpdate,reveal,children}:Methods)=>{setMode('none');setSource(()=>empty);setFailure(undefined);reveal('Second');afterUpdate(()=>children.AiSections?.visit('choice'))}},
   apply:{note:'入力を確かめて、下書きへ反映する。保存はしない。JSON を開いている間に選択が変わっていれば、書き換えた項目だけを載せ直し、両方が変えた項目は、どちらを使うか選んでもらう',run:({mode,input,json,source,draft,clashes,config,work,model,write,setClashes,setChosenWork,setStash,setFailure,setNotice,close}:Methods)=>{
    if(!model.edit||model.requests.length)return
    // 開いている間に変わった選択へ載せ直す。
@@ -325,53 +328,54 @@ export default {
    close();setNotice(str('Workbench.Settings.Applied'))
   }},
   askRemove:{run:({work,ask}:Methods)=>{if(work)ask('RemoveWork',{work:work.id,name:work.label})}},
-  seeChanges:{run:({setStep,afterUpdate,children}:Methods)=>{setStep(1);afterUpdate(()=>children.AiSections?.visit('changes'))}},
+  seeChanges:{run:({setStep,afterUpdate,reveal,children}:Methods)=>{setStep(1);reveal('Second');afterUpdate(()=>children.AiSections?.visit('changes'))}},
   askDiscard:{run:({changes,written,ask}:Methods)=>ask('DiscardDraft',{count:changes.length,input:written})},
-  rebase:{note:'自分が変えた項目だけを、最新の値へ載せ直す。別の保存でも変わった項目は、どちらを使うか選んでもらう',run:({draft,before,changes,model,setBefore,setClashes,setBasis,setDraft,setProblem,afterUpdate,children,setStep}:Methods)=>{
+  rebase:{note:'自分が変えた項目だけを、最新の値へ載せ直す。別の保存でも変わった項目は、どちらを使うか選んでもらう',run:({draft,before,changes,model,setBefore,setClashes,setBasis,setDraft,setProblem,afterUpdate,reveal,children,setStep}:Methods)=>{
    if(!draft)return
    const latest=model.ai.config,to=rebased(before,draft,latest)
    setBasis(model.ai.revision);setBefore(()=>latest);setClashes([...new Set([...changes.filter(x=>x.clash).map(x=>x.key),...to.clashes])]);setProblem(undefined);setDraft(()=>changesOf(latest,to.config).length?to.config:undefined);setStep(1)
-   afterUpdate(()=>children.AiSections?.visit('changes'))
+   reveal('Second');afterUpdate(()=>children.AiSections?.visit('changes'))
   }},
-  decide:{args:['text','boolean'],note:'両方が変えた項目に、自分の変更か最新の値のどちらを使うか',run:({config,clashes,model,setClashes,write,afterUpdate,children}:Methods,key:string,mine:boolean)=>{
+  decide:{args:['text','boolean'],note:'両方が変えた項目に、自分の変更か最新の値のどちらを使うか',run:({config,clashes,model,setClashes,write,afterUpdate,reveal,children}:Methods,key:string,mine:boolean)=>{
    if(model.requests.length)return
    setClashes(clashes.filter(x=>x!==key));if(!mine)write(withLatest(config,model.ai.config,key))
-   afterUpdate(()=>children.AiSections?.visit('changes'))
+   reveal('Second');afterUpdate(()=>children.AiSections?.visit('changes'))
   }},
-  save:{note:'下書きを保存する。決めていない差か、選び残しがあれば、その分類を開いて示す。結果が分からない間は、もう一度頼まない',run:({setClashes,draft,basis,moved,changes,pending,model,execute,setDraft,setStash,setChecked,setChosenWork,setStep,setNotice,setProblem,afterUpdate,children}:Methods)=>{
+  save:{note:'下書きを保存する。決めていない差か、選び残しがあれば、その分類を開いて示す。結果が分からない間は、もう一度頼まない',run:({setClashes,draft,basis,moved,changes,pending,model,execute,setDraft,setStash,setChecked,setChosenWork,setStep,setNotice,setProblem,afterUpdate,reveal,children}:Methods)=>{
    if(!draft||pending.length||!model.edit)return
    if(moved){setProblem(str('Workbench.Settings.NeedRebase'));return}
-   if(changes.some(x=>x.clash)){setStep(1);setProblem(str('Workbench.Settings.NeedDecide'));afterUpdate(()=>children.AiSections?.visit('changes'));return}
+   if(changes.some(x=>x.clash)){setStep(1);setProblem(str('Workbench.Settings.NeedDecide'));reveal('Second');afterUpdate(()=>children.AiSections?.visit('changes'));return}
    const lack=lacking(draft)
    setChecked(true)
-   if(lack){setChosenWork(lack.work);setStep(1);setProblem(str('Workbench.Settings.Lacking',{name:nameOf(draft,lack.work)}));afterUpdate(()=>children.AiSections?.visit('choice'));return}
+   if(lack){setChosenWork(lack.work);setStep(1);setProblem(str('Workbench.Settings.Lacking',{name:nameOf(draft,lack.work)}));reveal('Second');afterUpdate(()=>children.AiSections?.visit('choice'));return}
    const r=execute({do:'save',config:draft,revision:basis})
    if(r.status!=='Done'){setProblem(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);return}
-   setDraft(undefined);setClashes([]);setStash([]);setChecked(false);setProblem(undefined);setNotice(r.text);afterUpdate(()=>children.AiSections?.visit('effect'))
+   setDraft(undefined);setClashes([]);setStash([]);setChecked(false);setProblem(undefined);setNotice(r.text);reveal('Second');afterUpdate(()=>children.AiSections?.visit('effect'))
   }},
-  inquire:{args:['text'],note:'結果が分からない保存を照会する。頼んだ内容が反映できていて、いまの下書きと同じなら下書きを閉じる。違う下書きは残す',run:({setClashes,draft,pending,execute,setDraft,setStash,setNotice,setProblem,afterUpdate,children}:Methods,id:string)=>{
+  inquire:{args:['text'],note:'結果が分からない保存を照会する。頼んだ内容が反映できていて、いまの下書きと同じなら下書きを閉じる。違う下書きは残す',run:({setClashes,draft,pending,execute,setDraft,setStash,setNotice,setProblem,afterUpdate,reveal,children}:Methods,id:string)=>{
    const sent=pending.find(x=>x.id===id)?.command,r=execute({do:'inquire',request:id})
    if(r.status==='Unknown'){setProblem(str('Workbench.Shared.StillUnsure'));return}
    setProblem(undefined);setNotice(r.text)
    if(r.status==='Done'&&sent?.do==='save'&&draft&&!changesOf(sent.config,draft).length){setDraft(undefined);setClashes([]);setStash([])}
-   afterUpdate(()=>children.AiSections?.visit(r.status==='Done'?'effect':'changes'))
+   reveal('Second');afterUpdate(()=>children.AiSections?.visit(r.status==='Done'?'effect':'changes'))
   }},
+  detachView:{note:'入力と確認は渡さない。保存していない分類も渡さない',run:({view,model,workId,detach}:Methods)=>detach([{key:'state',value:view},...view==='ai'&&model.ai.config.works.some(x=>x.id===workId)?[{key:'item',value:workId}]:[]])},
   update:{note:'取り直す。下書きと入力は残す',run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({view,narrow,step,children}:Methods)=>(view==='general'?children.General:view==='tools'?children.ToolSettings:view==='network'?children.Network:narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
+  focus:{public:true,note:'内容へ焦点を移す',run:({view,narrow,step,children,display}:Methods)=>(view==='general'?children.General:view==='tools'?children.ToolSettings:view==='network'?children.Network:(narrow?!step:display==='First')?children.Listing:children.Detail??children.Listing)?.focus()}
  },
  guards:{LeaveGuard:{when:({draft,written}:Scope)=>!!draft||written,ask:'LeaveWithDraft',args:({changes}:Scope)=>({count:changes.length})}},
  asking:{resets:['memoryId']},
  messages:{
   RemoveWork:{key:'K003',note:'作業分類を下書きから消す前',args:{work:'text',name:'text'},events:asked,
-   confirm:({config,write,setChosenWork,afterUpdate,children}:Methods,{work}:Asked<'RemoveWork'>)=>{
-    write({works:config.works.filter(x=>x.id!==work),picks:config.picks.filter(x=>x.work!==work)});setChosenWork('');afterUpdate(()=>children.AiSections?.visit('changes'))
+   confirm:({config,write,setChosenWork,setStep,reveal,afterUpdate,children}:Methods,{work}:Asked<'RemoveWork'>)=>{
+    write({works:config.works.filter(x=>x.id!==work),picks:config.picks.filter(x=>x.work!==work)});setChosenWork('');setStep(1);reveal('Second');afterUpdate(()=>children.AiSections?.visit('changes'))
    },
    priority:'Normal',composition:confirm(
    str('Workbench.Settings.Remove.Title',{name:bind('args.name')}),
    str('Workbench.Settings.Remove.Loss'),str('Workbench.Settings.Remove'))},
   DiscardDraft:{key:'K004',note:'保存していない選択を、すべて破棄する前',args:{count:'number',input:'boolean'},events:asked,
-   confirm:({setMode,setDraft,setClashes,setStash,setChecked,setProblem,setNotice,afterUpdate,children}:Methods)=>{
-    setMode('none');setDraft(undefined);setClashes([]);setStash([]);setChecked(false);setProblem(undefined);setNotice(str('Workbench.Settings.Discarded'));afterUpdate(()=>children.AiSections?.visit('choice'))
+   confirm:({setMode,setDraft,setClashes,setStash,setChecked,setProblem,setNotice,setStep,reveal,afterUpdate,children}:Methods)=>{
+    setMode('none');setDraft(undefined);setClashes([]);setStash([]);setChecked(false);setProblem(undefined);setNotice(str('Workbench.Settings.Discarded'));setStep(1);reveal('Second');afterUpdate(()=>children.AiSections?.visit('choice'))
    },
    priority:'Normal',composition:discard(choose('args.input',str('Workbench.Settings.Discard.Both',{count:bind('args.count')}),str('Workbench.Settings.Discard.Loss',{count:bind('args.count')})))},
   DiscardInput:{key:'K002',note:'下書きに反映していない入力を残したまま、閉じるか、別の分類を選ぶ前。next は選ぼうとした先',args:{next:'text'},events:asked,
@@ -386,7 +390,9 @@ export default {
    actions:[frame('Tools',{...row,Gap:'L3'},[
     back,
     {group:[when(editable,button('AddWork',str('Workbench.Settings.Add'),event('begin','add'))),button('OpenJson',str('Workbench.Settings.Json'),event('begin','json'))],when:all(ready,equals('view','ai'),reading,not(equals('model.ai.state','Failure')))},
-    refresh
+    refresh,
+    when(all(ready,not('narrow')),iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'))),
+    when(all(ready,equals('view','ai'),not(equals('model.ai.state','Failure')),not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.Settings.List'),second:str('Workbench.Settings.Detail'),value:bind('display'),onChange:event('show')}})
    ])],
    children:[
     {group:[general,ai,when(all(equals('view','ai'),equals('model.ai.state','Failure')),state('AiFailure','Failure',str('Workbench.Settings.Ai.Failure'),str('Workbench.Settings.Ai.FailureAdvice'))),tools,network],when:ready},

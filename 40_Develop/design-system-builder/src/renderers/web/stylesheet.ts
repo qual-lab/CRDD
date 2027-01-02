@@ -8,12 +8,17 @@
 import { materials } from "@product/materials";
 import { prefix } from "@product/roles";
 import { declaredAt, idOf, within } from "../../contracts/attributes.ts";
-import { aliasOf, type RGBA } from "../../contracts/color.ts";
+import { aliasOf, isFormula, type RGBA } from "../../contracts/color.ts";
 import { roleAt } from "../../contracts/materials.ts";
 import { must } from "../../contracts/must.ts";
 import { phases } from "../../contracts/root.ts";
 import type { Property } from "../../contracts/style-properties.ts";
-import { movable, type Size, type Token } from "../../contracts/token-types.ts";
+import {
+  convert,
+  movable,
+  type Size,
+  type Token,
+} from "../../contracts/token-types.ts";
 import {
   type Open,
   type Resolved,
@@ -362,13 +367,14 @@ const layers = (key: string, value: unknown, layered: Layered): string =>
         .map(([p, v]) => `;${variable(key)}-${p}:${v}`)
         .join("")
     : "";
-/** 共通の役割か部品の一つの値。参照と式は変数のまま書き、元の値の変更へ追従させる。不透明に固定した混色だけは、CSS の式で表せないため解決した成分で書く。 */
-function declaration(base: Base, key: string, layered: Layered) {
+/** 共通の役割か部品の一つの値。参照と式は変数のまま書き、元の値の変更へ追従させる。不透明に固定した混色と、面との対比で割合を決める混色だけは、CSS の式で表せないため解決した成分で書く。 */
+function declaration(base: Base, mark: Token, key: string, layered: Layered) {
   const t = must(base.open[key]),
     $value = settled(
       t,
-      (id) => must(base.tokens[id] ?? base.usage[id]),
-      (f) => !!f.opaque,
+      (id) =>
+        must(id === "brand.mark" ? mark : (base.tokens[id] ?? base.usage[id])),
+      (f) => !!(f.opaque || f.against),
     ) as Token["$value"];
   return (
     written(key, { $type: t.$type, $value }) + layers(key, $value, layered)
@@ -460,7 +466,7 @@ export function stylesheet(
         const name = variable(key);
         if (used.has(name.toLowerCase())) throw Error(`CSS名衝突 ${key}`);
         used.add(name.toLowerCase());
-        return declaration(base, key, layered);
+        return declaration(base, must(r.marks[brand]), key, layered);
       });
       const selector =
         (brand === r.defaultBrand
@@ -482,7 +488,11 @@ export function stylesheet(
           ":is(" +
             selector.replaceAll(".system", ".system.system.system.system") +
             "){" +
-            changed.map((key) => declaration(base, key, layered)).join(";") +
+            changed
+              .map((key) =>
+                declaration(base, must(r.marks[brand]), key, layered),
+              )
+              .join(";") +
             "}",
         );
     }
@@ -492,9 +502,22 @@ export function stylesheet(
   /** 値の持ち主だけを条件の値へ置き換える。別名（Variant 間・状態間・継承）は、条件の後も参照のまま追従する。 */
   const conditional = (diff: Open) =>
     Object.entries(diff)
-      .map(
-        ([key, t]) => written(key, t as Token) + layers(key, t.$value, layered),
-      )
+      .map(([key, t]) => {
+        // 解決した成分で書く式は、条件ごとの色に追従できない。これらの式が使う色も、条件では変えない決まりとする。
+        convert(
+          t.$type,
+          t.$value,
+          (r) => `{${r.id}}`,
+          (_, v) => {
+            if (isFormula(v) && (v.opaque || v.against))
+              throw Error(
+                `幅・入力方式の条件の値には、opaque と against を書けない ${key}`,
+              );
+            return v;
+          },
+        );
+        return written(key, t as Token) + layers(key, t.$value, layered);
+      })
       .join(";");
   const media = (query: string, selector: string, diff: Open) =>
     `@media${query}{${selector}{${conditional(diff)}}}`;

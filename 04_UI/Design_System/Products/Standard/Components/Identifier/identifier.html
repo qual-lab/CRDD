@@ -20,7 +20,7 @@
 <div class="recordTable"><table><thead><tr><th>Variant</th><th>使い分け</th></tr></thead><tbody><tr><td>Primary</td><td>表示だけ</td></tr><tr><td>Copyable</td><td>コピーの Icon Button を加える</td></tr></tbody></table></div>
 <p>押せる面（選べる Card・押せる行）の中では、Copyable でもコピーの操作を出さず表示だけにする（操作を入れ子にしない）。</p></section>
 <section><h2>設計根拠</h2>
-<ul><li>MonoSmall（12px・太さ500）で表示し、原本の 12.5px と専用の値は持たない（意図的な正規化）。</li><li>コピーの有無は構造と提供する機能が変わるため Variant とした。</li></ul></section>
+<ul><li>MonoSmall（12px・太さ500）で表示し、原本の 12.5px と専用の値は持たない（意図的な正規化）。</li><li>コピーの有無は構造と提供する機能が変わるため Variant とした。</li><li>名称に添える番号は、主な情報を妨げない付随の色（Muted）にする。番号そのものを読んで照合する場所では <code>essential</code> を指定し、読む補足の色（Secondary）にする。</li></ul></section>
 <section><h2>適用条件・保証</h2>
 <ul><li>1つのIDの途中では折り返さず、複合IDは区切りで折り返す。</li><li>Copyable は表示と異なるコピー文字列を指定できる。</li><li>コピーの成功を通知し、失敗時は手動で選べる。</li><li>コピーは親の選択や遷移を妨げない。</li></ul></section><p class="sample-caption">CMP-000015%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Identifier ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000015/component_definition.md</code></p>
 </main></body></html>

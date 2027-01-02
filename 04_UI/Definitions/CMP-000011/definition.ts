@@ -31,7 +31,7 @@ export default {
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
    attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ItemHover.Color"),"Selected":"@Default","SelectedHover":"@Hover"}),
-   attr("Text","Fill",{"Default":solid("Base.Structural.Foreground.Color"),"Hover":"@Selected","Selected":solid("Base.Interactive.OnSelected.Color")}),
+   attr("Text","Fill",{"Default":solid("Base.Structural.Secondary.Color"),"Hover":"@Selected","Selected":solid("Base.Interactive.OnSelected.Color")}),
    attr("Container","PaddingInline","Value.10px"),
    attr("Container","PaddingBlock","Value.6px"),
    attr("Container","MinHeight","Base.Interactive.Control.Height"),

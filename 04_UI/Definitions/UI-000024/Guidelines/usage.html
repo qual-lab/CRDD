@@ -11,6 +11,37 @@
 未取得の値は「0件」と区別し、件数は条件と一緒に読めるようにします。</p>
 <div data-live="information"></div>
 <p id="brand" data-key="K004"><a href="../Components/Badge/badge.html">状態の表示</a>　<a href="../Icons/index.html#brand">ブランドと図柄</a>　<a href="../Tokens/palette.html">配色</a></p>
+<h3 id="text-colors">文字と図柄の色は、情報の役割で選ぶ</h3>
+<p>文字と図柄は、同じ5段階の色から選びます。
+迷ったら「その文字を読めなくても、画面の用が足りるか」で決めます。足りないなら Secondary 以上です。</p>
+<table><thead><tr><th>色</th><th>役割</th><th>使う所</th></tr></thead><tbody>
+<tr><td><code>Strong</code></td><td>最初に見つけてほしいもの</td><td>画面の表題、いま見ている対象の名前、結論になる数値</td></tr>
+<tr><td><code>Foreground</code></td><td>読む本文と、操作</td><td>長い本文、一覧の名前、入力した値、操作の名前と図柄</td></tr>
+<tr><td><code>Secondary</code></td><td>読むが、主でないもの</td><td>説明、項目の見出し、日時、照合に使う番号、入力欄の例、補助の操作の図柄</td></tr>
+<tr><td><code>Muted</code></td><td>なくても用が足りる付随の情報</td><td>名前に添えた番号など。部品が決めた所だけで使う</td></tr>
+<tr><td><code>Subtle</code></td><td>形をそろえる飾りの記号</td><td>経路の区切り、行の端の山形など。部品が決めた所だけで使う</td></tr>
+</tbody></table>
+<ul>
+<li>Strong は、一つのまとまりに一つを目安にします。並んだ項目の名前すべてには付けません。</li>
+<li>大きさと太さは、色とは別に決めます。太い文字を Strong にそろえる必要も、Strong を太くする必要もありません。</li>
+<li>Muted と Subtle は、文字に求める対比を満たさないことがあります。期限、失敗の理由、押せる操作、照合に使う番号には使いません。</li>
+<li>押せない状態は、飾りとは別の <code>Interactive.Disabled</code> を使います。</li>
+<li>成功・注意・失敗は、文字と、面積の小さい印（<code>SuccessMark</code> など）で別の色を持てます。</li>
+</ul>
+<table><thead><tr><th>決める所</th><th>決めること</th></tr></thead><tbody>
+<tr><td>テーマ</td><td>5段階それぞれの色</td></tr>
+<tr><td>部品</td><td>部位ごとの標準の段。表題は Foreground、補足は Secondary など</td></tr>
+<tr><td>画面</td><td>その画面で何を最初に見てほしいか。標準と違う所だけを指定する</td></tr>
+</tbody></table>
+<p>画面では、利用の目的で最初に見てほしいものを決めます。</p>
+<table><thead><tr><th>画面の目的</th><th>Strong にするもの</th></tr></thead><tbody>
+<tr><td>全体の把握</td><td>結論になる数値と、判断が要るもの</td></tr>
+<tr><td>一覧から探す</td><td>開いている対象の名前。並んだ名前は Foreground</td></tr>
+<tr><td>内容を読む</td><td>読んでいる対象の名前。本文は Foreground</td></tr>
+<tr><td>入力・編集</td><td>編集する対象の名前。入力した値は Foreground、項目の見出しは Secondary</td></tr>
+<tr><td>確認の対話</td><td>何を確かめるかを示す題名</td></tr>
+<tr><td>進み具合を見る</td><td>いまの状態と進み具合</td></tr>
+</tbody></table>
 <h3 id="icons">図柄は外形で見分けられるようにする</h3>
 <p>新しい図柄を登録する前に、<a href="../Icons/index.html">図柄の一覧</a>に使えるものがないかを確かめます。</p>
 <ul>
@@ -32,7 +63,7 @@
 <section id="placement" class="gl-section">
 <h2>2. 配置：操作の位置をそろえる</h2>
 <p>同じ画面では来た経路で操作を動かしません。
-例えば詳細の開閉はページ側、全幅と分割の切替は詳細側です。
+例えば左右の見せ方の切替は、どちらの領域を隠しても、ページの見出しの右端に残します。
 関連する情報は寄せ、別の仕事はペイン間の余白で分けます。</p>
 <div data-live="placement"></div>
 <p><a href="../Components/Application/application.html">画面の枠</a>　<a href="../Components/SplitView/split_view.html">一覧と詳細の往復</a></p>

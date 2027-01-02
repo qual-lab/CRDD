@@ -9,12 +9,12 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:readonly Placed[]):Placed=>({part:id,of:'List.Primary',props:{label},slots:{
  empty:[state(id+'Empty','Empty',empty)],
@@ -36,7 +36,7 @@ const confirm=(title:Value,loss:Value,action:Value,variant='Danger',more:readonl
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -124,13 +124,13 @@ export default {
    ]))
   ]},
   {id:'routes',title:str('Workbench.RecoveryAcceptance.Section.Routes'),content:[
-   when(equals('model.stage','Before'),muted('RoutesWait',str('Workbench.RecoveryAcceptance.Routes.Wait'))),
+   when(equals('model.stage','Before'),secondary('RoutesWait',str('Workbench.RecoveryAcceptance.Routes.Wait'))),
    when(not(equals('model.routes.length',0)),checkList('AcceptRoutes',str('Workbench.RecoveryAcceptance.Routes'),'model.routes')),
    when(all(equals('model.stage','Granted'),not(present('pending'))),frame('RouteActs',row,[button('CheckRoutes',str('Workbench.RecoveryAcceptance.Routes.Check'),event('step','checkRoutes'))]))
   ]},
   {id:'manage',title:str('Workbench.RecoveryAcceptance.Section.Manage'),content:[
    pairs('ManagePairs',pair('ManageState',str('Workbench.RecoveryAcceptance.Manage'),checkLabel('model.manage.state')),{...pair('ManageAt',str('Workbench.RecoveryAcceptance.Manage.At'),bind('model.manage.at')),when:present('model.manage.at')}),
-   when(present('model.manage.detail'),muted('ManageDetail',bind('model.manage.detail'))),
+   when(present('model.manage.detail'),secondary('ManageDetail',bind('model.manage.detail'))),
    when(all(equals('model.stage','Granted'),not(present('pending')),not(equals('model.manage.state','Done'))),frame('ManageActs',row,[button('CheckManage',str('Workbench.RecoveryAcceptance.Manage.Check'),event('step','checkManage'))])),
    when(equals('model.stage','Complete'),paragraph('Complete',str('Workbench.RecoveryAcceptance.Complete'))),
    when(equals('model.stage','Complete'),frame('FinishActs',row,[button('Finish',str('Workbench.RecoveryAcceptance.Finish'),event('finish'))]))

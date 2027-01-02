@@ -31,7 +31,7 @@ export default {
    attr("Container","PaddingInline","Base.Structural.Cell.PaddingInline"),
    attr("Container","PaddingBlock","Value.8px"),
    attr("Container","Gap","Base.Structural.Tight.Gap"),
-   attr("Count","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Count","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Message","Fill",solid("Base.Functional.Invalid.Color")),
    attr('Label.Text','FontWeight','Base.Typography.Medium.FontWeight'),
    // 補足の文字は、周りの文と同じ行の高さで読む。
@@ -45,7 +45,7 @@ export default {
   {part:'Count',of:'Text.BodySmall',children:[{value:choose(equals('fixed',0),
     str('Standard.Selection.Choices',{selected:bind('selected'),total:bind('total')}),
     str('Standard.Selection.ChoicesWithFixed',{selected:bind('selected'),fixed:bind('fixed'),total:bind('total')}))}]},
-  {part:'Description',of:'Text.BodySmall',when:present('description'),props:{tone:'Muted'},children:[{value:bind('description')}]},
+  {part:'Description',of:'Text.BodySmall',when:present('description'),props:{tone:'Secondary'},children:[{value:bind('description')}]},
   {part:'Item',of:'Checkbox.Primary',omit:[{parts:['Partly'],reason:'選択肢の一つずつは、選ばれているかいないかのどちらか'}],each:{of:bind('rows'),as:'row',key:bind('row.id')},props:{label:bind('row.label'),disabled:bind('row.disabled'),checked:bind('row.checked'),onChange:event('change',bind('row.id'),raised())}},
   {part:'Message',of:'Text.BodySmall',when:present('error'),props:{role:'Alert'},children:[{value:bind('error')}]}
  ]}

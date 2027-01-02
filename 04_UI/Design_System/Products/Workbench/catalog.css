@@ -332,7 +332,7 @@ main .pl-group h3{margin:16px 0 6px;font-size:15px}
 /* 案内と見本に置く素の文書の要素。部品の描画には効かせない。 */
 .system :is(strong,summary):not([class]){font-weight:var(--Semantic-Base-Typography-Semibold-FontWeight)}
 .system :is(h1,h2,h3,strong,summary):not([class]){color:var(--Semantic-Base-Structural-Strong-Color)}
-.system small:not([class]){font-size:var(--Semantic-Base-Typography-XXSmall-FontSize);color:var(--Semantic-Base-Structural-Muted-Color)}
+.system small:not([class]){font-size:var(--Semantic-Base-Typography-XXSmall-FontSize);color:var(--Semantic-Base-Structural-Secondary-Color)}
 .system .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .system .grow{flex:1}
 .system .brand-key{display:inline-block;width:1em;height:1em;background:var(--brand-mark)}

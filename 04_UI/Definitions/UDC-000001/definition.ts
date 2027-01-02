@@ -149,11 +149,11 @@ export default {
    attr("Container","Height","Base.Interactive.Control.Height"),
    attr("FocusRing","Fill",solid("Base.Interactive.FocusOnBand.Color")),
    attr("FocusRing","Width","Base.Interactive.Focus.Width"),
-   attr("Running","Fill","Value.Theme"),
+   attr("Running","Fill",solid("Base.Functional.Success.Color")),
    // 実行中の図柄の光。光らせるテーマだけが値を持つ。
    attr("RunningIcon.Plane","Shadow","Value.None"),
    attr("NarrowRunningIcon.Plane","Shadow","Value.None"),
-   attr("Waiting","Fill","Value.Theme"),
+   attr("Waiting","Fill",solid("Base.Functional.Warning.Color")),
    attr("Container","Gap","Base.Spacing.L4.Size"),
    // 入口の図柄・件数の間隔と横の余白。狭い幅では Narrow の値を使う。
    attr("Trigger","Gap","Base.Interactive.Control.Gap"),
@@ -162,16 +162,16 @@ export default {
    attr("Summary","Gap","Base.Spacing.L4.Size"),
    // 件数が折り返したときの行の間隔。
    attr("Summary","RowGap","Base.Interactive.Control.Gap"),
-   attr("RunState","Fill","Value.Theme"),
-   attr("WaitState","Fill","Value.Theme"),
+   attr("RunState","Fill",solid("Base.Functional.Success.Color")),
+   attr("WaitState","Fill",solid("Base.Functional.Warning.Color")),
    attr("Detail","Gap","Base.Spacing.L3.Size"),
-   attr("Note","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Note","Fill",solid("Base.Structural.Secondary.Color")),
    attr("FocusRing","Offset","Base.Interactive.FocusInset.Offset"),
    attr("Meta","Gap","Base.Spacing.L1.Size"),
    // 狭い幅の表示（利用側が渡す narrow）で詰める、入口の横の余白と間隔。
    attr("Narrow","PaddingInline","Base.Spacing.L2.Size"),
    attr("Narrow","Gap","Base.Spacing.L2.Size"),
-   attr('Title','Fill',solid("Base.Structural.Strong.Color")),
+   attr('Title','Fill',solid("Base.Structural.Foreground.Color")),
    attr('Title.Text','FontWeight','Base.Typography.Semibold.FontWeight'),
    // 広い幅（Popover）と狭い幅（Dialog）の配置は、名前だけが違い、同じ初期値を持つ。
    ...['','Narrow'].flatMap(side=>[

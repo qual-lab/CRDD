@@ -320,6 +320,8 @@ export const distances: Readonly<Record<string, CssTarget>> = {
   "Edge.MarginInline": "--edge-margin",
   // 対話の外側に敷く暗幕。
   "Scrim.Fill": "--scrim-fill",
+  // 値がない間に、入力の中へ出す記入例。
+  "Hint.Fill": "--hint-fill",
   // 置いた場所の文字色で描く焦点の線に、掛ける割合。
   "FocusRing.Opacity": "--ring-opacity",
 };

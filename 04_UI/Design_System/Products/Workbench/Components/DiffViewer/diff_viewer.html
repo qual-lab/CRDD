@@ -20,7 +20,7 @@
 <div class="recordTable"><table><thead><tr><th>Variant</th><th>表示</th></tr></thead><tbody><tr><td>Primary</td><td>統合</td></tr><tr><td>Split</td><td>左右</td></tr></tbody></table></div>
 <ul><li>折返し・行番号・構文色は、それぞれ入力で決める。</li><li>利用側の操作帯では、全開閉に Expansion Control、前後の移動に Icon Button の対を使う。可否は Diff Viewer の状態の通知から決める。</li><li>競合の解消（Merge Viewer）は扱わない。</li></ul></section>
 <section><h2>設計根拠</h2>
-<ul><li>左右では、対応する行を一つの格子の同じ行に置き、折り返しても高さをそろえる。片側だけの行の向かいは空き（Placeholder）とする。</li><li>追加・削除の背景は記号（＋／−）と併用する。</li></ul></section>
+<ul><li>左右では、対応する行を一つの格子の同じ行に置き、折り返しても高さをそろえる。片側だけの行の向かいは空き（Placeholder）とする。</li><li>追加・削除の背景は記号（＋／−）と併用する。</li><li>追加・削除の行の面は Semantic/Base/Change の AddedSurface・RemovedSurface を使い、番号・コード・注釈が読める淡さに保つ。</li></ul></section>
 <section><h2>適用条件・保証</h2>
 <ul><li>複数の変更範囲、旧新の開始行、前後の行（Context）・追加・削除、行番号を扱う。</li><li>前後のファイルと前後の変更へ移動でき、閉じたファイルは移動の際に開く。</li><li>未選択・差分なし・取得不能を区別する。</li></ul></section><p class="sample-caption">CMP-000073%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/DiffViewer ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000073/component_definition.md</code></p>
 </main></body></html>

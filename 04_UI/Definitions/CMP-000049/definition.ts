@@ -12,8 +12,8 @@ const marker=(at:string)=>({...named('Indicator',at),of:'@Region',props:{decorat
 /** 深さに応じた字下げ・開閉・名称。開閉の印は押せる範囲だが、別の操作にはしない（行の中に操作を入れ子にしない）。キーボードは、行の左右の矢印で開閉する。 */
 const lead=(at:string,align:Test|'Center'='Center')=>({...named('Lead',at),of:'@Region',appearance:{Direction:'Horizontal',Align:'Center',WidthMode:'Fill'},children:[
  {...named('Depth',at),of:'@Region',props:{decorative:true},appearance:{WidthMode:'Fixed',Width:{value:bind('indent'),unit:'px'}}},
- {...named('Toggle',at),of:'@Region',props:{role:'Hit',disabled:not(bind('row.expandable')),isolated:bind('row.expandable'),onPress:event('onToggle')},appearance:{Direction:'Horizontal',Align:align==='Center'?align:choose(align,'Start','Center'),Justify:'Center',WidthMode:'Fixed',HeightMode:'Fill',Width:style('Disclosure.Width'),Text:{Fill:style('Disclosure.Fill')}},children:[{...named('Mark',at),of:'@Region',appearance:{Direction:'Horizontal',Align:'Center',MinHeight:style('Disclosure.MinHeight')},children:[
-  {...named('Disclosure',at),of:'ExpansionControl.Item',when:bind('row.expandable'),omit:[{parts:['Toggle'],reason:'開閉は行・見出しが受け、図柄は飾りとして置く'}],props:{expanded:bind('row.expanded')}}
+ {...named('Toggle',at),of:'@Region',props:{role:'Hit',disabled:not(bind('row.expandable')),isolated:bind('row.expandable'),onPress:event('onToggle')},appearance:{Direction:'Horizontal',Align:align==='Center'?align:choose(align,'Start','Center'),Justify:'Center',WidthMode:'Fixed',HeightMode:'Fill',Width:style('Disclosure.Width')},children:[{...named('Mark',at),of:'@Region',appearance:{Direction:'Horizontal',Align:'Center',MinHeight:style('Disclosure.MinHeight')},children:[
+  {...named('Disclosure',at),of:'ExpansionControl.Item',when:bind('row.expandable'),omit:[{parts:['Trigger','Icon'],reason:'開閉は行・見出しが受け、図柄は飾りとして置く'}],props:{expanded:bind('row.expanded')}}
  ]}]},
  {...named('Content',at),of:'@Text',props:{lines:'Anywhere'},appearance:{WidthMode:'Fill'},children:[{value:bind('children')}]}
 ]}) as const
@@ -99,8 +99,7 @@ export default {
   'Primary, Grid, Timeline, Base':{tokens:[
    attr("Indent","Width","Value.16px"),
    attr("Disclosure","Width","Value.24px"),
-   attr("Disclosure","Fill",solid("Base.Structural.Muted.Color"),{graphic:true}),
-   attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ActionHover.Color"),"Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":solid("Base.Interactive.SelectedHover.Color")}),
+   attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ItemHover.Color"),"Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":solid("Base.Interactive.SelectedHover.Color")}),
    attr("Text","Fill",solid("Base.Structural.Foreground.Color")),
    attr("Indicator","Width","Base.Interactive.Marker.Width"),
    attr("Indicator","Fill",solid("Base.Interactive.Indicator.Color"),{role:"Surface"}),

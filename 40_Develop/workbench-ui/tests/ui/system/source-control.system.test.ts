@@ -119,7 +119,7 @@ describe("ソース管理の見本の操作列", {
         await s.act("press", "コミット履歴");
         await s.says("5 / 5 件");
         await s.act("press", "作業ツリー");
-        await s.act("press", "M変更変更render.tssrc/diff/");
+        await s.act("press", "M変更変更src/diff/render.ts");
         await s.act("press", "＋ ステージ");
         await s.state("f10c5a2｜0 / 1｜0 / 9");
         assert.equal(await s.outside(), "");

@@ -62,7 +62,7 @@ export default {
    {part:'Link',of:'Frame.Primary',when:present('linked'),appearance:{Container:{Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}},children:[
     {part:'LinkName',of:'Text.BodyMedium',props:{role:'Strong'},children:[words(str('Workbench.Profile.Host'))]},
     {part:'LinkState',of:'Text.BodyMedium',children:[words(bind('linked'))]},
-    {part:'LinkGuide',of:'Text.BodySmall',props:{tone:'Muted'},children:[words(str('Workbench.GettingStarted.LinkGuide'))]}
+    {part:'LinkGuide',of:'Text.BodySmall',props:{tone:'Secondary'},children:[words(str('Workbench.GettingStarted.LinkGuide'))]}
    ]},
    {part:'Situation',of:'Frame.Primary',appearance:{Container:{Align:'Center',Gap:'L6',PaddingBlock:'L9'}},children:[
     // 調べた結果が替わったことを読み上げる。失敗は、中の状態表示が知らせる。

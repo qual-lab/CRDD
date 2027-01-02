@@ -27,7 +27,7 @@
 | 選ぶもの | 値 |
 |---|---|
 | 種類（Variant） | Outlined・Filled・Dot・Plain。意味を色でも補いたい場合は Dot |
-| 状態（State） | Neutral・Accent・Success・Warning・Error・Muted |
+| 状態（State） | Neutral・Accent・Success・Warning・Error・Quiet |
 
 ## 設計根拠
 
@@ -39,7 +39,7 @@
 ## 適用条件・保証
 
 - Neutral は意味の色を持たず、置いた場所の文字色を受け継ぐ（帯の上でも、親から色を指定しない）。
-- Accent・Success・Warning・Error・Muted の意味の色は、帯の上でも保つ。
+- Accent・Success・Warning・Error・Quiet の意味の色は、帯の上でも保つ。
 
 ## 検証・未決事項
 

@@ -48,7 +48,10 @@ export default {
    attr("Container","Radius","Base.Interactive.Control.Radius"),
    attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ActionHover.Color"),"Pressed":"@Hover","Disabled":"@Default"}),
    attr("Text","Fill",{"Default":solid("Base.Structural.Foreground.Color"),"Disabled":solid("Base.Interactive.Disabled.Color")}),
-   attr("Value","Fill",solid("Base.Structural.Foreground.Color")),
+   attr("Value","Fill",{"Default":solid("Base.Structural.Foreground.Color"),"Disabled":solid("Base.Interactive.Disabled.Color")}),
+   // 押せる項目の枠。表示だけの項目とは、枠の有無で見分ける。印の色は枠に使わない。
+   attr("Outline","Width","Base.Structural.Divider.Width",{role:"Line"}),
+   attr("Outline","Fill",solid("Base.Structural.Outline.Color"),{role:"Line"}),
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color")),
    attr("FocusRing","Width","Base.Interactive.Focus.Width")
   ]},
@@ -67,7 +70,7 @@ export default {
    attr("Marker","Width","Value.8px")
   ]},
   Arrow:{tokens:[
-   attr("Marker","Fill",solid("Base.Structural.Muted.Color"),{role:"Surface"}),
+   attr("Marker","Fill",solid("Base.Structural.Secondary.Color"),{role:"Surface"}),
    attr("EmphasisStroke","Width","Base.Data.LineHighlight.Width"),
    attr("EmphasisMarker","Fill",solid("Base.Accent.Default.Color"),{role:"Surface"}),
    // 矢印の先の三角（長さ・半分の高さ・線の端への重なり）。
@@ -78,7 +81,7 @@ export default {
  },
  // 印の色は利用側が渡せる（系列の自動配色か意味の色）。押せる項目だけが、操作の状態と焦点を持つ。
  composition:{group:[
-  {part:'Container',id:'Choice',of:'@Region',root:true,when:present('onSelect'),props:{role:'Button',disabled:bind('disabled'),onPress:event('onSelect')},appearance:row,children:body('')},
+  {part:'Container',id:'Choice',of:'@Region',root:true,when:present('onSelect'),props:{role:'Button',disabled:bind('disabled'),onPress:event('onSelect')},appearance:{...row,Border:{Width:style('Outline.Width'),Fill:style('Outline.Fill')}},children:body('')},
   {part:'Container',of:'@Region',root:true,when:not(present('onSelect')),appearance:row,children:body('Shown')}
  ]}
 } satisfies Definition

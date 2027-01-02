@@ -533,14 +533,63 @@ test("表示を移って戻ると、その表示の選択と見せ方に戻り�
   const s = opened(),
     list = paths(s.world.model.changes);
   s.act("chooseFile", "changes", list[1], plain);
-  s.act("switchPane", "detail");
+  s.act("arrange", "Second");
   s.act("switchView", "log");
-  assert.equal(s.get("display"), "both");
+  assert.equal(s.get("display"), "Both");
   s.act("switchView", "tree");
   assert.deepEqual(
     [s.get("display"), s.get("picked").ids, s.state.anchor],
-    ["detail", [list[1]], undefined],
+    ["Second", [list[1]], undefined],
   );
+});
+test("上下に並べた一覧は、両方を閉じず、タブごとと左右の見せ方から独立して開閉を覚える", () => {
+  const s = opened(),
+    folded = () =>
+      entriesOf(s.state.folded)
+        .filter(([, v]) => v)
+        .map(([k]) => k);
+  s.act("foldList", "index", false);
+  assert.deepEqual(folded(), ["index"]);
+  // 残りも閉じると、先に閉じたほうが開く。
+  s.act("foldList", "changes", false);
+  assert.deepEqual(folded(), ["changes"]);
+  s.act("switchView", "log");
+  s.act("foldList", "commits", false);
+  assert.deepEqual(folded(), ["changes", "commits"]);
+  s.act("arrange", "Second");
+  s.act("arrange", "Both");
+  s.act("switchView", "tree");
+  assert.deepEqual(folded(), ["changes", "commits"]);
+  s.act("foldList", "changes", true);
+  assert.deepEqual(folded(), ["commits"]);
+});
+test("行は、一覧の実際の幅だけで一段と二段を替え、隠れている間と境界の同じ側では替えない", () => {
+  const s = opened(),
+    at = (width: number) => {
+      s.act("fitLists", width);
+      return [s.state.dense.files, s.state.dense.commits];
+    };
+  assert.deepEqual(at(520), [true, true]);
+  assert.deepEqual(at(519), [true, false]);
+  assert.deepEqual(at(420), [true, false]);
+  assert.deepEqual(at(419), [false, false]);
+  const was = s.state.dense;
+  assert.deepEqual(at(300), [false, false]);
+  assert.deepEqual(at(0), [false, false]);
+  assert.equal(s.state.dense, was);
+  at(700);
+  assert.deepEqual(at(0), [true, true]);
+});
+test("隠した側に入力や結果が現れるときだけ、並べた表示へ戻す", () => {
+  const s = opened("standard", { initialView: "ignore" });
+  s.act("arrange", "First");
+  s.act("uncover", "First");
+  assert.equal(s.get("view"), "First");
+  s.act("startRule");
+  assert.deepEqual([s.get("view"), s.state.writing], ["Both", true]);
+  s.act("arrange", "Second");
+  s.act("uncover", "First");
+  assert.equal(s.get("view"), "Both");
 });
 test("外の操作・参照を頼むとき、この画面は自分から確認を出さず、入力も消さない", () => {
   const s = opened();

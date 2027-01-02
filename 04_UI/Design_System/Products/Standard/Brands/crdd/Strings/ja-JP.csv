@@ -1,6 +1,8 @@
 ﻿"意味ID","所有","仮文言（原文）","訳 ja-JP","状態","意味と使う場面","引数","使う場所"
-"Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ 「opened」でない）"
-"Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon""、かつ opened）
+"Standard.Action.Open","UI-000024","開く","","未翻訳（仮文言）","閉じた項目の中身を見せる操作。別の画面へ移る操作ではない","","CMP-000012 AccordionItem StartToggle props.label（trigger が ""Icon"" かつ disclosure が ""Start""、かつ 「opened」でない）
+CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon"" かつ disclosure が ""End""、かつ 「opened」でない）"
+"Standard.Action.Close","UI-000024","閉じる","","未翻訳（仮文言）","開いた項目や入力を閉じる操作。入力や変更を捨てる「破棄」、確認をやめる「キャンセル」とは違う","","CMP-000012 AccordionItem StartToggle props.label（trigger が ""Icon"" かつ disclosure が ""Start""、かつ opened）
+CMP-000012 AccordionItem Toggle props.label（trigger が ""Icon"" かつ disclosure が ""End""、かつ opened）
 CMP-000100 Toast Close props.label"
 "Standard.Action.Cancel","UI-000024","キャンセル","","未翻訳（仮文言）","確認をやめて元へ戻る操作。対象・入力・選択は変えない","","CMP-000027 DateField Cancel value（「readOnly」でない かつ 「narrow」でない または pinned、かつ 「variant が ""Date""」でない または 「required」でない かつ value がある、かつ 「variant が ""Date""」でない）
 CMP-000027 DateField CancelDialog value（narrow かつ opened かつ 「pinned」でない）"
@@ -66,7 +68,10 @@ CMP-000098 Count Label value（「mode が ""Selected""」でない）"
 "Standard.Navigation.CommonActions","UI-000024","共通の操作","","未翻訳（仮文言）","画面の上端の帯の読み上げ名","","CMP-000067 TitleBar label の既定値"
 "Standard.Navigation.Functions","UI-000024","機能","","未翻訳（仮文言）","製品の機能を選ぶ案内の読み上げ名","","CMP-000067 TitleBar menuLabel（「functions.label がある」でない）
 CMP-000068 FunctionBar label の既定値"
-"Standard.Layout.ShownRegion","UI-000024","表示する領域","","未翻訳（仮文言）","狭い幅で、見せる領域を選ぶ切替の名前","","CMP-000092 SplitView Tabs props.label（switched）"
+"Standard.Layout.ShownRegion","UI-000024","表示する領域","","未翻訳（仮文言）","見せる領域を選ぶ切替の名前","","CMP-000092 SplitView Tabs props.label（switched）
+CMP-000103 SplitSwitcher Choices props.label"
+"Standard.Layout.OnlyRegion","UI-000024","{name}のみ表示","","未翻訳（仮文言）","左右に並べた領域の、片方だけを見せる選択肢の名前","{name} text 例 一覧 見せる領域の名前","CMP-000103 SplitSwitcher Choices props.options.label"
+"Standard.Layout.SideBySide","UI-000024","左右に並べる","","未翻訳（仮文言）","左右の領域を両方見せる選択肢の名前","","CMP-000103 SplitSwitcher Choices props.options.label"
 "Standard.Layout.Contents","UI-000024","{name}の内容","","未翻訳（仮文言）","スクロールする本文の読み上げ名","{name} text 例 変更ファイル 面の名前","CMP-000061 Container Content props.label（「pressable」でない、かつ label がある）
 CMP-000096 SectionNavigation Content props.label"
 "Standard.Layout.RegionWidth","UI-000024","{name}の幅","","未翻訳（仮文言）","領域の境を動かして幅を変える操作の名前","{name} text 例 一覧 境の直前の領域の名前","CMP-000092 SplitView ColumnSplitter props.label（pane.edge がある かつ along が ""Width""）"

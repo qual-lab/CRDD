@@ -37,10 +37,8 @@ export default {
    attr("Header","PaddingBlock","Value.10px"),
    attr("Divider","Fill",solid("Base.Structural.Divider.Color"),{side:"BlockEnd"}),
    attr("Divider","Width","Base.Structural.Divider.Width",{side:"BlockEnd"}),
-   // 見出しの文字の色。開閉の操作になる狭い幅では、強い色で示す。
    attr("Title","Fill",solid("Base.Structural.Foreground.Color")),
-   attr("Heading","Fill",solid("Base.Structural.Strong.Color")),
-   attr("Count","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Count","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Stack","Gap","Base.Interactive.Control.Gap"),
    attr("Stack","PaddingInline","Value.8px"),
    attr("Stack","PaddingBlock","Value.8px"),
@@ -55,8 +53,8 @@ export default {
   // 狭い幅で開閉の操作になっても、見出しとして残す。
   {part:'Heading',of:'@Region',props:{role:choose(equals('level',2),'Heading2',choose(equals('level',4),'Heading4','Heading3'))},children:[
    {part:'Header',of:'@Region',when:not('collapsible'),appearance:{...band,Text:{Fill:style('Title.Fill')}},children:words('')},
-   {part:'Header',id:'Switch',of:'@Region',when:bind('collapsible'),props:{role:'Button',expanded:bind('open'),onPress:event('onToggle')},appearance:{...band,Text:{Fill:style('Heading.Fill')}},children:[
-    {part:'Disclosure',of:'ExpansionControl.Item',omit:[{parts:["Toggle"],reason:"開閉は行・見出しが受け、図柄は飾りとして置く"}],props:{expanded:bind('open')}},
+   {part:'Header',id:'Switch',of:'@Region',when:bind('collapsible'),props:{role:'Button',expanded:bind('open'),onPress:event('onToggle')},appearance:{...band,Text:{Fill:style('Title.Fill')}},children:[
+    {part:'Disclosure',of:'ExpansionControl.Item',omit:[{parts:["Trigger","Icon"],reason:"開閉は行・見出しが受け、図柄は飾りとして置く"}],props:{expanded:bind('open')}},
     ...words('Closing')
    ]}
   ]},

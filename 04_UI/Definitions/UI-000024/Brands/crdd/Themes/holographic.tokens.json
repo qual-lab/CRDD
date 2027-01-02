@@ -442,29 +442,15 @@
             "$description": "浮遊面（メニュー・ポップオーバー）の下方向の影"
           }
         },
-        "OnBand": {
-          "Color": {
-            "$type": "color",
-            "$value": {
-              "colorSpace": "srgb",
-              "components": [
-                0.7529411764705882,
-                0.8784313725490196,
-                0.9411764705882353
-              ],
-              "alpha": 1
-            }
-          }
-        },
         "Foreground": {
           "Color": {
             "$type": "color",
             "$value": {
               "colorSpace": "srgb",
               "components": [
-                0.7529411764705882,
-                0.8784313725490196,
-                0.9411764705882353
+                0.8745098039215686,
+                0.9647058823529412,
+                0.984313725490196
               ],
               "alpha": 1
             }
@@ -476,9 +462,23 @@
             "$value": {
               "colorSpace": "srgb",
               "components": [
-                0.9098039215686274,
-                0.9725490196078431,
+                0.9411764705882353,
+                0.9921568627450981,
                 1
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Secondary": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.4627450980392157,
+                0.592156862745098,
+                0.6666666666666666
               ],
               "alpha": 1
             }
@@ -490,9 +490,23 @@
             "$value": {
               "colorSpace": "srgb",
               "components": [
-                0.47843137254901963,
-                0.6823529411764706,
-                0.7843137254901961
+                0.3411764705882353,
+                0.4549019607843137,
+                0.5333333333333333
+              ],
+              "alpha": 1
+            }
+          }
+        },
+        "Subtle": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.1843137254901961,
+                0.2980392156862745,
+                0.3764705882352941
               ],
               "alpha": 1
             }
@@ -608,20 +622,6 @@
             "$value": "{Semantic.Base.Accent.Default.Color}"
           }
         },
-        "Disabled": {
-          "Color": {
-            "$type": "color",
-            "$value": {
-              "colorSpace": "srgb",
-              "components": [
-                0.47843137254901963,
-                0.6823529411764706,
-                0.7843137254901961
-              ],
-              "alpha": 1
-            }
-          }
-        },
         "Focus": {
           "Color": {
             "$type": "color",
@@ -692,7 +692,7 @@
             "$value": {
               "mix": [
                 "{Semantic.Base.Accent.Default.Color}",
-                15,
+                8,
                 "{Semantic.Base.Interactive.Selected.Color}"
               ]
             }
@@ -876,20 +876,6 @@
                 0.2547450980392157,
                 0.8370196078431373,
                 0.9576470588235294
-              ],
-              "alpha": 1
-            }
-          }
-        },
-        "Secondary": {
-          "Color": {
-            "$type": "color",
-            "$value": {
-              "colorSpace": "srgb",
-              "components": [
-                0.47843137254901963,
-                0.6823529411764706,
-                0.7843137254901961
               ],
               "alpha": 1
             }
@@ -1157,62 +1143,6 @@
                 ],
                 "$description": "Card を指したときの発光（通常面より強い）"
               }
-            }
-          }
-        }
-      },
-      "ListItem": {
-        "Primary": {
-          "SupportingText": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "mix": [
-                      "{Semantic.Base.Structural.Muted.Color}",
-                      82,
-                      {
-                        "colorSpace": "srgb",
-                        "components": [
-                          0.9098039215686274,
-                          0.9725490196078431,
-                          1
-                        ],
-                        "alpha": 1
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "Detailed": {
-          "SupportingText": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "mix": [
-                      "{Semantic.Base.Structural.Muted.Color}",
-                      82,
-                      {
-                        "colorSpace": "srgb",
-                        "components": [
-                          0.9098039215686274,
-                          0.9725490196078431,
-                          1
-                        ],
-                        "alpha": 1
-                      }
-                    ]
-                  }
-                }
-              ]
             }
           }
         }

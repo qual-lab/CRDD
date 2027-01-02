@@ -13,7 +13,7 @@
    "成功": {"tone": "Success"},
    "注意": {"tone": "Warning"},
    "異常": {"tone": "Error"},
-   "補足": {"tone": "Muted"}
+   "補足": {"tone": "Quiet"}
   }
  },
  "when": {"意味": {"Variant": ["Dot"]}},
@@ -39,7 +39,7 @@
     "Success": {"tone": "Success"},
     "Warning": {"tone": "Warning"},
     "Error": {"tone": "Error"},
-    "Muted": {"tone": "Muted"}
+    "Quiet": {"tone": "Quiet"}
    }
   }
  },

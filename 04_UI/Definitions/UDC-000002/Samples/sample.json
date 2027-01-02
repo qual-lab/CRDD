@@ -13,7 +13,8 @@
    {"path": "04_UI/Design_System/Components/ListItem/ListItem.tsx", "kind": "Deleted"},
    {"path": "README.md", "kind": "Renamed"}
   ],
-  "at": "src/diff/render.ts"
+  "at": "src/diff/render.ts",
+  "form": "Primary"
  },
  "composition": {
   "part": "Area",
@@ -21,7 +22,12 @@
   "appearance": {
    "Container": {
     "WidthMode": "Fixed",
-    "Width": {"value": 360, "unit": "px"},
+    "Width": {
+     "$": "choose",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "Compact"},
+     "to": {"value": 480, "unit": "px"},
+     "other": {"value": 360, "unit": "px"}
+    },
     "MaxWidth": {"value": 100, "unit": "%"}
    }
   },
@@ -34,6 +40,7 @@
      {
       "part": "File",
       "of": "ChangedFileItem.Primary",
+      "variant": {"$": "choose", "when": {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "Compact"}, "to": "Compact", "other": "Primary"},
       "each": {"of": {"$": "bind", "path": "files"}, "as": "f", "key": {"$": "bind", "path": "f.path"}},
       "props": {
        "kind": {"$": "bind", "path": "f.kind"},
@@ -49,6 +56,7 @@
  },
  "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
  "options": {
+  "Variant": {"Primary": {"form": "Primary"}, "Compact": {"form": "Compact"}},
   "種別": {
    "A 追加": {
     "files": [

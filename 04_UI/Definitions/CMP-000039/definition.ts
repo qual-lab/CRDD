@@ -14,8 +14,8 @@ export default {
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
    attr("Container","Gap","Base.Structural.Tight.Gap"),
-   attr("Label","Fill",solid("Base.Structural.Muted.Color")),
-   attr("Description","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Label","Fill",solid("Base.Structural.Secondary.Color")),
+   attr("Description","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Message","Fill",solid("Base.Functional.Invalid.Color")),
    attr('Label.Text','FontWeight','Base.Typography.Medium.FontWeight'),
    // 補足の文字は、周りの文と同じ行の高さで読む。

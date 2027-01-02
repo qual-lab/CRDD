@@ -18,7 +18,7 @@ export default {
    attr("Container","PaddingBlock","Value.10px"),
    attr("Container","Gap","Base.Structural.Tight.Gap"),
    attr("Items","Gap",conditional('Value.16px',{narrow:'Value.12px'})),
-   attr("Description","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Description","Fill",solid("Base.Structural.Secondary.Color")),
    attr('Label.Text','FontWeight','Base.Typography.Semibold.FontWeight'),
    // 補足の文字は、周りの文と同じ行の高さで読む。
    attr('Description.Text','LineHeight','Base.Typography.Small.LineHeight')

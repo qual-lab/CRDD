@@ -114,7 +114,7 @@ describe("確認に答えるまでと、答えた後", {
       name: "ステージの解除",
       screen: "SCR-000021",
       state: "tree",
-      until: [["press", "M変更変更render.ts"]],
+      until: [["press", "M変更変更src/diff/render.ts"]],
       ask: "− ステージ解除",
       text: "ステージを解除しますか？ 1件：src/diff/render.ts。src/diff/render.ts のステージだけの編集は失われます。作業中の内容は残ります。 キャンセル ステージ解除",
       confirm: "ステージ解除",

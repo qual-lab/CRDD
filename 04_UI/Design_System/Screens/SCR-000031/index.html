@@ -16,7 +16,7 @@
 <p>リポジトリごとの作業領域を比べ、使用先の切替・表示名の変更・Isolation の削除を行う画面。対応する設計判断は UI-000021 の K016。</p>
 <h3 id="frame">置く側との分担</h3>
 <div class="recordTable"><table><thead><tr><th>担当</th><th>決めること</th></tr></thead><tbody><tr><td>置く側の UI</td><td>使用先、記録の取得、Isolation の追加の画面を重ねること、使用先の切替の成立、参照先の画面、画面を離れてよいかの調整</td></tr><tr><td>この画面</td><td>一覧の絞り込みと選択、読む節、表示名の入力、削除の確認の入力、入力の保護</td></tr></tbody></table></div>
-<ul><li>作業先の記録（<code>model</code>）は、リポジトリ管理（SCR-000030）が形を決め、031・037・038・039 が同じ値を読む。</li><li>着いた作業領域は、<code>登録ID/作業領域ID</code> で受ける。<code>登録ID</code> だけなら、そのリポジトリで絞り込む。</li></ul></section>
+<ul><li>作業先の記録（<code>model</code>）は、リポジトリ管理（SCR-000030）が形を決め、031・037・038・039 が同じ値を読む。</li><li>着いた作業領域は、<code>登録ID/作業領域ID</code> で受ける。<code>登録ID</code> だけなら、そのリポジトリで絞り込む。</li><li>別タブで開く求めは通知（<code>detach</code>）で返す。選択中の作業領域（なければ、絞り込んでいるリポジトリ）を渡し、入力と確認中の操作は渡さない。狭い幅では出さない。</li></ul></section>
 <section><h2>設計根拠</h2>
 <h3 id="K001">K001 一覧と基点</h3>
 <ul><li>リポジトリ・種別・ブランチ・確定版を示す。種別は、リポジトリ本体の Direct と、分けた作業ツリーの Isolation とする。</li><li>選んだ行と、いま使っている作業領域は別に示す。</li><li>追加できるリポジトリがないときは、追加の操作を出さず、理由を一覧の上に示す。</li></ul>
@@ -31,10 +31,10 @@
 <h3 id="K006">K006 離れるときの入力の保護</h3>
 <ul><li>別の画面・使用先へ移るときと、ログアウトするときは、失う入力を示して確かめる。</li><li>取り消せば、対象・入力・選択を保つ。受け付けた移動が後から断られたときも、入力は残る。</li><li>画面の中で欄を閉じる・別の作業領域を選ぶときの確認は、別に扱う。</li></ul></section>
 <section id="layout"><h2>配置</h2>
-<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に一覧、右に詳細。最初は等分で、境界を動かせる。見出しの行の右端の <a href="../../Products/Workbench/Components/SplitSwitcher/split_switcher.html">Split Switcher</a> で、片方だけにもできる</td></tr><tr><td>狭い幅</td><td>一覧と詳細を一段ずつ切り替える。条件は一覧の段だけに置く</td></tr></tbody></table></div>
 <ul><li>表示名の欄は、詳細の節と入れ替えて同じ領域に出す。</li><li>削除は、詳細の最後の節に置く。</li></ul></section>
 <section id="guard"><h2>適用条件・保証</h2>
-<ul><li>書きかけの入力があるまま閉じる・別の画面へ移る・ログアウトするときは、失う入力を示して確かめる。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>変える権限がないときは、変える入口を出さず、理由を示す。</li></ul></section>
+<ul><li>選んだ対象への操作の結果は詳細に示す。詳細を隠している間は、一覧の側に示す。</li><li>書きかけの入力があるまま閉じる・別の画面へ移る・ログアウトするときは、失う入力を示して確かめる。</li><li>結果が分からない依頼は、依頼の番号を示し、照会で確かめる。もう一度同じ依頼を出さない。</li><li>変える権限がないときは、変える入口を出さず、理由を示す。</li></ul></section>
 <section id="validation"><h2>検証・未決事項</h2>
 <div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>リポジトリをまたいで一覧にし、リポジトリで絞り込む</td></tr><tr><td>D案との差</td><td>未送信のコミットを、削除で失うものに加えた</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
 <section><h2>履歴</h2>

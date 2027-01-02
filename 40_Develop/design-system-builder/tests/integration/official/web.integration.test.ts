@@ -384,6 +384,22 @@ test("テーマの差（値・参照・途中の部位）と4つの条件で、�
         paint({ opacity: [`{${B}Functional.Error.Color}`, 70] }),
       ),
       [`${C}Badge.Filled.Text.Fill.Warning`]: fill(paint(odd)),
+      [`${C}Badge.Filled.Text.Fill.Error`]: fill(
+        paint({
+          mix: [
+            `{${B}Structural.Strong.Color}`,
+            20,
+            `{${B}Structural.Canvas.Color}`,
+          ],
+          against: { on: [`{${B}Structural.Canvas.Color}`], least: 3 },
+        }),
+      ),
+      [`${C}Badge.Filled.Background.Fill.Success`]: fill(
+        paint({
+          mix: ["{brand.mark}", 20, `{${B}Structural.Canvas.Color}`],
+          against: { on: [`{${B}Structural.Canvas.Color}`], least: 3 },
+        }),
+      ),
       [`${B}Interactive.Link.Color`]: paint("{brand.mark}"),
     };
   const made = withProbe(() =>

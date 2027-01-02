@@ -9,13 +9,13 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:readonly Placed[]):Placed=>({part:id,of:'List.Primary',props:{label},slots:{
  empty:[state(id+'Empty','Empty',empty)],
@@ -23,7 +23,6 @@ const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:rea
 }})
 const sections=(id:string,label:Value,identity:Value,list:readonly Readonly<{id:string;title:Str;content:readonly Placed[]}>[]):Placed=>({part:id,of:'SectionNavigation.Primary',identity,appearance:{Container:{HeightMode:'Fill'},Content:{HeightMode:'Fill'}},props:{label,sections:list.map(x=>({id:x.id,title:x.title,content:nodes(frame(id+x.id,{Gap:'L6',WidthMode:'Fill'},x.content))}))}})
 const bare={Content:{Container:{Scroll:'None',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
-const widen:Placed=when(not('narrow'),iconButton('Widen',choose(equals('display','detail'),'split','maximize'),choose(equals('display','detail'),str('Workbench.Shared.ShowBoth'),str('Workbench.Shared.Widen')),event('show',choose(equals('display','detail'),'both','detail'))))
 const back:Placed=when(present('origin'),button('Back',bind('origin'),event('goBack')))
 const refresh:Placed=iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update'))
 const unread=(name:Str):Placed=>{
@@ -39,7 +38,7 @@ const confirm=(title:Value,loss:Value,action:Value,variant='Danger',more:readonl
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -58,14 +57,14 @@ const listing:Placed={part:'Listing',of:'Container.Panel',props:{label:str('Work
  listOf('Transfers',str('Workbench.ExternalTransfer.List'),'model.transfers',str('Workbench.ExternalTransfer.NoTransfers'),{title:bind('x.purpose'),overline:concat(bind('x.id'),'　',bind('x.at')),supporting:bind('x.to'),selected:equals('x.id',bind('selectedId')),chevron:bind('narrow'),onSelect:event('choose',bind('x.id'))},[badge('TransferState',stage('x.state'),tone('x.state'))])
 ]}
 const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbench.ExternalTransfer.Detail'),memoryId:concat(bind('memoryId'),' Detail ',bind('selectedId'))},appearance:bare,slots:{header:[frame('DetailHead',{WidthMode:'Fill',Gap:'L3'},[
- frame('DetailTop',line,[{...badge('DetailState',stage('transfer.state'),tone('transfer.state')),when:present('transfer')},widen]),
- when(present('transfer'),text('DetailTitle','HeadingSmall',bind('transfer.purpose'),{role:'Heading2'})),
- unsettled(),outcome
+ frame('DetailTop',line,[{...badge('DetailState',stage('transfer.state'),tone('transfer.state')),when:present('transfer')}]),
+ when(present('transfer'),text('DetailTitle','HeadingSmall',bind('transfer.purpose'),{role:'Heading2',tone:'Strong'})),
+ unsettled()
 ])]},children:[{...sections('TransferSections',str('Workbench.ExternalTransfer.Sections'),bind('selectedId'),[
  {id:'to',title:str('Workbench.ExternalTransfer.Section.To'),content:[
   pairs('ToPairs',pair('To',str('Workbench.ExternalTransfer.To'),bind('transfer.to')),pair('Purpose',str('Workbench.ExternalTransfer.Purpose'),bind('transfer.purpose')),pair('By',str('Workbench.ExternalTransfer.By'),bind('transfer.by')),pair('Repository',str('Workbench.ExternalTransfer.Repository'),bind('transfer.repository.name')),pair('From',str('Workbench.ExternalTransfer.From'),bind('transfer.from'))),
   pairs('KeepPairs',pair('Kept',str('Workbench.ExternalTransfer.Kept'),bind('transfer.kept')),pair('Again',str('Workbench.ExternalTransfer.Again'),bind('transfer.again'))),
-  muted('NotPush',str('Workbench.ExternalTransfer.NotPush'))
+  secondary('NotPush',str('Workbench.ExternalTransfer.NotPush'))
  ]},
  {id:'range',title:str('Workbench.ExternalTransfer.Section.Range'),content:[
   checkList('Conditions',str('Workbench.ExternalTransfer.Conditions'),'conditions'),
@@ -110,8 +109,7 @@ export default {
   OutcomeStatus:['Done','Refused','Unknown'],
   Outcome:{status:'OutcomeStatus',text:'text'},
   Result:{target:'text',text:'str'},
-  Arrival:{turn:'number',item:'text'},
-  Display:['both','detail']
+  Arrival:{turn:'number',item:'text'}
  },
  properties:{
   model:{type:'Model',note:'本人が扱える外部送信だけを渡す。秘密の値は渡さない'},
@@ -120,13 +118,14 @@ export default {
   origin:{type:'str?',note:'元の画面へ戻る操作の文言'},
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'選択・位置を覚える名前'},
-  display:{type:'Display',state:true,default:'both',remember:'memoryId'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
   picked:{type:'Arrival?',state:true,remember:'memoryId',note:'選んだ送信と、選んだときに受け取っていた到着の番号'},
   step:{type:'number',state:true,initial:({arrival}:Pick<Scope,'arrival'>)=>arrival?1:0,remember:'memoryId',note:'狭い幅で見せる段。0 は一覧、1 は詳細'},
   chosen:{type:'Range?',state:true,resets:['memoryId'],note:'選び直した範囲と、その送信。別の送信には使わない。省くと、許可された内容のすべて'},
   checked:{type:'boolean',state:true,default:false,note:'選び残しを示すか'},
   result:{type:'Result?',state:true,note:'最後の操作の結果と、その対象'},
   selectedId:{type:'text',get:({model,arrival,picked}:Scope)=>(arrival&&arrival.turn>(picked?.turn??0)?arrival.item:picked?.item)??model.transfers[0]?.id??''},
+  sides:{type:'SplitSwitcher.SplitShown',note:'いまの見せ方。一覧だけにしていても、別の画面から着いた対象は詳細も並べて見せる',get:({arrival,picked,display}:Scope)=>arrival&&arrival.turn>(picked?.turn??0)&&display==='First'?'Both':display},
   transfer:{type:'Transfer?',get:({model,selectedId}:Scope)=>model.transfers.find(x=>x.id===selectedId)},
   away:{type:'boolean',note:'元の仕事が、使用中でないリポジトリにあるか。仕事は使用中のリポジトリの中だけで開くため、違う間は開く操作を出さない',get:({transfer,current}:Scope)=>!!transfer?.link&&transfer.repository.id!==current},
   conditions:{type:'AdministratorHandover.Check[]',get:({transfer}:Scope)=>transfer?.conditions??[]},
@@ -145,8 +144,9 @@ export default {
   goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
-  show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
-  choose:{args:['text'],run:({arrival,selectedId,setPicked,setStep,setChecked}:Methods,id:string)=>{if(id!==selectedId)setChecked(false);setPicked({turn:arrival?.turn??0,item:id});setStep(1)}},
+  show:{args:['SplitSwitcher.SplitShown'],run:({arrival,selectedId,setPicked,setDisplay}:Methods,to:Methods['display'])=>{setPicked({turn:arrival?.turn??0,item:selectedId});setDisplay(to)}},
+  reveal:{args:['SplitSwitcher.SplitShown'],note:'広い幅で、その側を隠しているときは、並べた表示へ戻す。入力・結果・焦点を、隠れた側に残さない',run:({narrow,sides,setDisplay}:Methods,side:Methods['display'])=>{if(!narrow&&sides!=='Both'&&sides!==side)setDisplay('Both')}},
+  choose:{args:['text'],run:({arrival,selectedId,sides,setDisplay,setPicked,setStep,setChecked}:Methods,id:string)=>{if(id!==selectedId)setChecked(false);setDisplay(sides);setPicked({turn:arrival?.turn??0,item:id});setStep(1)}},
   turnStep:{args:['number'],note:'一覧へ戻ったときは、開いていた行へ焦点を戻す',run:({model,selectedId,arrival,setPicked,setStep,afterUpdate,children}:Methods,to:number)=>{
    setPicked({turn:arrival?.turn??0,item:selectedId});setStep(to>0?1:0)
    if(to<=0)afterUpdate(()=>{const at=model.transfers.findIndex(x=>x.id===selectedId);if(at<0||!children.Transfers?.focus(at))children.Listing?.focus()})
@@ -157,17 +157,17 @@ export default {
    if(transfer&&transfer.state==='Draft'&&sendable&&range.length&&!pending.length)ask('ConfirmSend',{transfer:transfer.id,to:transfer.to,items:range,names:transfer.items.filter(x=>range.includes(x.id)).map(x=>x.label).join('、'),kept:transfer.kept,revision:model.revision})
   }},
   openFrom:{run:({transfer,away,open}:Methods)=>{if(transfer?.link&&!away)open(transfer.link)}},
-  act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない',run:({pending,execute,selectedId,setResult,afterUpdate,children}:Methods,command:Command)=>{
+  act:{args:['Command'],note:'確かめた内容で求める。結果が分からない依頼がある間は、もう一度求めない',run:({pending,execute,selectedId,setResult,afterUpdate,reveal,children}:Methods,command:Command)=>{
    if(pending.length)return
    const r=execute(command)
-   setResult({target:selectedId,text:r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text});afterUpdate(()=>children.Detail?.focus())
+   setResult({target:selectedId,text:r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text});reveal('Second');afterUpdate(()=>children.Detail?.focus())
   }},
-  inquire:{args:['text'],note:'結果が分からない依頼を照会する。もう一度同じ依頼は出さない',run:({execute,selectedId,setResult,afterUpdate,children}:Methods,id:string)=>{
+  inquire:{args:['text'],note:'結果が分からない依頼を照会する。もう一度同じ依頼は出さない',run:({execute,selectedId,setResult,afterUpdate,reveal,children}:Methods,id:string)=>{
    const r=execute({do:'inquire',request:id})
-   setResult({target:selectedId,text:r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text});afterUpdate(()=>children.Detail?.focus())
+   setResult({target:selectedId,text:r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text});reveal('Second');afterUpdate(()=>children.Detail?.focus())
   }},
   update:{run:({refresh:again,selectedId,setResult}:Methods)=>{const ok=again();setResult({target:selectedId,text:ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed')})}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
+  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children,sides}:Methods)=>((narrow?!step:sides==='First')?children.Listing:children.Detail??children.Listing)?.focus()}
  },
  asking:{resets:['memoryId']},
  messages:{
@@ -179,10 +179,15 @@ export default {
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow')},slots:{
    title:[text('Title','HeadingLarge',name,{lines:'Keep'})],
-   actions:[frame('Tools',{...row,Gap:'L3'},[back,refresh])],
+   actions:[frame('Tools',{...row,Gap:'L3'},[back,refresh,
+    when(all(ready,not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.ExternalTransfer.List'),second:str('Workbench.ExternalTransfer.Detail'),value:bind('sides'),onChange:event('show')}})
+   ])],
    children:[
+    // 左右のどちらを隠しても、狭い幅でどちらの段にいても見えるように、結果は分けた領域の外に置く。
+    {...frame('Notices',{...stack,PaddingBlock:'L4',PaddingInline:'L6'},[outcome]),when:all(ready,present('notice'))},
     {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:ready,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
-     {name:str('Workbench.ExternalTransfer.List'),min:30,visibility:choose('narrow','Visible',choose(equals('display','detail'),'Collapsed','Visible'))},{name:str('Workbench.ExternalTransfer.Detail'),min:30}
+     {name:str('Workbench.ExternalTransfer.List'),min:30,visibility:choose(all(not('narrow'),equals('sides','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.ExternalTransfer.Detail'),min:30,visibility:choose(all(not('narrow'),equals('sides','First')),'Collapsed','Visible')}
     ]},children:[listing,detail]},
     unread(name)
    ]

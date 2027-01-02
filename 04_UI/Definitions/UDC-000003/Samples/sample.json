@@ -11,7 +11,8 @@
    {"title": "一覧の行の高さを揃え、長い件名が折り返したときも履歴の線をつなげる", "author": "佐藤", "when": "4月11日 18:05", "id": "e4f5a6b"},
    {"title": "初期構成", "author": "山田", "when": "4月10日 09:00", "id": "c7d8e9f"}
   ],
-  "at": "a1b2c3d"
+  "at": "a1b2c3d",
+  "form": "Primary"
  },
  "composition": {
   "part": "Area",
@@ -19,7 +20,12 @@
   "appearance": {
    "Container": {
     "WidthMode": "Fixed",
-    "Width": {"value": 360, "unit": "px"},
+    "Width": {
+     "$": "choose",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "Compact"},
+     "to": {"value": 640, "unit": "px"},
+     "other": {"value": 360, "unit": "px"}
+    },
     "MaxWidth": {"value": 100, "unit": "%"}
    }
   },
@@ -32,6 +38,7 @@
      {
       "part": "Commit",
       "of": "CommitHistoryItem.Primary",
+      "variant": {"$": "choose", "when": {"$": "equals", "of": {"$": "bind", "path": "form"}, "to": "Compact"}, "to": "Compact", "other": "Primary"},
       "each": {"of": {"$": "bind", "path": "commits"}, "as": "c", "key": {"$": "bind", "path": "c.id"}},
       "props": {
        "title": {"$": "bind", "path": "c.title"},
@@ -47,6 +54,7 @@
   ]
  },
  "events": {"pick": [{"set": {"at": {"$": "raised", "at": 0}}}]},
+ "options": {"Variant": {"Primary": {"form": "Primary"}, "Compact": {"form": "Compact"}}},
  "comparison": {
   "properties": {
    "commits": [{"title": "CHG-000083 の照合結果を反映", "author": "山田", "when": "4月12日 10:20", "id": "a1b2c3d"}],

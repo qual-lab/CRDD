@@ -10,7 +10,7 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
@@ -28,7 +28,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -56,15 +56,15 @@ const minutesFields=():readonly Placed[]=>{
   strong('AgendaHeading',str('Workbench.Meetings.Agenda')),
   {part:'AgendaRow',of:'Container.Card',each:{of:bind('agendaRows'),as:'g',key:bind('g.id')},children:[frame('AgendaBody',stack,[
    frame('AgendaHead',line,[strong('AgendaNo',bind('g.name')),{...iconButton('DropAgenda','close',str('Workbench.Meetings.Agenda.Drop',{name:bind('g.name')}),event('dropAgenda',bind('g.id'))),when:all(not(equals('agendaRows.length',1)),not('g.used'))}]),
-   when(bind('g.used'),muted('AgendaUsed',str('Workbench.Meetings.Agenda.Used'))),
+   when(bind('g.used'),secondary('AgendaUsed',str('Workbench.Meetings.Agenda.Used'))),
    field('AgendaName',part,'TextField.Primary',{value:bind('g.title'),onChange:event('fillAgenda',bind('g.id'),'title',raised()),invalid:bind('g.lacks'),error:choose('g.lacks',str('Workbench.Shared.Required',{name:part}))}),
    field('AgendaText',str('Workbench.Meetings.Agenda.Text'),'TextArea.Primary',{value:bind('g.text'),rows:3,onChange:event('fillAgenda',bind('g.id'),'text',raised())})
   ])]},
   frame('AgendaActs',row,[button('AddAgenda',str('Workbench.Meetings.Agenda.Add'),event('addAgenda'))]),
   strong('CarryHeading',carry),
-  when(equals('offers.length',0),muted('NoCarry',str('Workbench.Meetings.NoCarryChoice'))),
+  when(equals('offers.length',0),secondary('NoCarry',str('Workbench.Meetings.NoCarryChoice'))),
   when(not(equals('offers.length',0)),{part:'MeetingCarry',of:'CheckboxGroup.Primary',props:{label:carry,options:bind('offers'),value:bind('input.carry'),error:choose('lacks.carry',str('Workbench.Meetings.CarryLate')),onChange:event('chooseCarry',raised())}}),
-  muted('CarryNote',str('Workbench.Meetings.CarryNote'))
+  secondary('CarryNote',str('Workbench.Meetings.CarryNote'))
  ]
 }
 const blankOf=(model:Model):Input=>({title:'',held:model.today+'T10:00',people:[model.me],summary:'',agenda:[{id:'01',title:'',text:''}],carry:[]})

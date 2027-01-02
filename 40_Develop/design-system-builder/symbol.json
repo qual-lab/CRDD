@@ -1270,6 +1270,34 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.test.unit.color",
+      "kind": "test-suite",
+      "path": "tests/unit/color.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-057"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.color"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.series",
+      "kind": "test-suite",
+      "path": "tests/unit/series.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-057"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.series"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.test.unit.sizes",
       "kind": "test-suite",
       "path": "tests/unit/sizes.contract.test.ts",

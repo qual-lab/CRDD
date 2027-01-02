@@ -13,7 +13,6 @@
   "filtered": false,
   "tab": "list",
   "query": "",
-  "hide": false,
   "doc": 0,
   "update": 0,
   "fileName": "月次報告",
@@ -64,36 +63,9 @@
        ],
        "actions": [
         {
-         "part": "Hide",
-         "of": "Button.Secondary",
-         "when": {
-          "$": "all",
-          "of": [
-           {"$": "bind", "path": "tools"},
-           {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "3列"}
-          ]
-         },
-         "props": {
-          "onClick": {
-           "$": "event",
-           "path": "toggle",
-           "args": [{"$": "not", "of": {"$": "bind", "path": "hide"}}]
-          }
-         },
-         "children": [
-          {"value": {"$": "choose", "when": {"$": "bind", "path": "hide"}, "to": "履歴を表示", "other": "履歴を隠す"}}
-         ]
-        },
-        {
          "part": "Refresh",
          "of": "Button.Secondary",
-         "when": {
-          "$": "all",
-          "of": [
-           {"$": "bind", "path": "tools"},
-           {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "kind"}, "to": "3列"}}
-          ]
-         },
+         "when": {"$": "bind", "path": "tools"},
          "props": {"onClick": {"$": "event", "path": "refresh"}},
          "children": [{"value": "更新"}]
         }
@@ -366,24 +338,18 @@
          "memoryId": "three",
          "regions": [
           {
-           "name": "履歴",
+           "name": "お知らせ",
            "weight": 24,
-           "min": 18,
-           "visibility": {
-            "$": "choose",
-            "when": {"$": "not", "of": {"$": "bind", "path": "hide"}},
-            "to": "Visible",
-            "other": "Collapsed"
-           }
+           "min": 18
           },
           {
            "name": "資料",
-           "weight": {"$": "choose", "when": {"$": "bind", "path": "hide"}, "to": 38, "other": 28},
+           "weight": 28,
            "keep": true
           },
           {
            "name": "詳細",
-           "weight": {"$": "choose", "when": {"$": "bind", "path": "hide"}, "to": 62, "other": 48},
+           "weight": 48,
            "min": 22
           }
          ]
@@ -393,7 +359,7 @@
           {
            "part": "Log",
            "of": "Container.Panel",
-           "props": {"label": "履歴"},
+           "props": {"label": "お知らせ"},
            "appearance": {
             "Content": {
              "Container": {
@@ -410,7 +376,7 @@
               "part": "LogTitle",
               "of": "Text.BodyLarge",
               "props": {"weight": "Semibold"},
-              "children": [{"value": "履歴"}]
+              "children": [{"value": "お知らせ"}]
              }
             ]
            },
@@ -713,8 +679,7 @@
   "move": [{"set": {"step": {"$": "raised", "at": 0}}}],
   "take": [{"set": {"chosen": {"$": "raised", "at": 0}, "step": {"$": "raised", "at": 1}}}],
   "pickDoc": [{"set": {"doc": {"$": "raised", "at": 0}}}],
-  "pickUpdate": [{"set": {"update": {"$": "raised", "at": 0}}}],
-  "toggle": [{"set": {"hide": {"$": "raised", "at": 0}}}]
+  "pickUpdate": [{"set": {"update": {"$": "raised", "at": 0}}}]
  },
  "options": {
   "本文": {"2列": {"kind": "2列"}, "3列": {"kind": "3列"}, "1つ": {"kind": "1つ"}, "狭い幅": {"kind": "狭い幅"}},

@@ -57,7 +57,7 @@ export default {
    attr("Container","Radius","Base.Interactive.Control.Radius"),
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color")),
    attr("FocusRing","Width","Base.Interactive.Focus.Width"),
-   attr("Separator","Fill",solid("Base.Structural.Foreground.Color")),
+   attr("Separator","Fill",solid("Base.Structural.Subtle.Color")),
    attr("Separator","FontSize","Base.Typography.Control.FontSize"),
    attr("Separator","PaddingInline","Base.Structural.Tight.Gap"),
    attr("Current","Fill",solid("Base.Structural.Foreground.Color")),

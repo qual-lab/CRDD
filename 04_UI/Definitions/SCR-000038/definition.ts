@@ -10,10 +10,10 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
  return {part:id+'Field',of:'FormField.Primary',props:{label,required,...(error===undefined?{}:{error}),...(description===undefined?{}:{description})},children:[{part:id,of,props:{label,...(required?{required:true}:{}),...rest}}]}
@@ -27,7 +27,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -107,8 +107,8 @@ export default {
    field('NewBase',str('Workbench.CreateIsolation.Base'),'Select.Primary',{value:bind('input.base'),options:[{id:'Head',label:str('Workbench.CreateIsolation.Base.Head')},{id:'Commit',label:str('Workbench.CreateIsolation.Base.Commit')}],onChange:event('chooseBase',raised())}),
    when(equals('input.base','Commit'),field('NewCommit',str('Workbench.CreateIsolation.Commit'),'TextField.Primary',{value:bind('input.commit'),onChange:event('fill','commit',raised()),invalid:present('problems.commit'),error:bind('problems.commit')},true)),
    when(present('version'),pair('Version',str('Workbench.CreateIsolation.Version'),bind('version'))),
-   muted('Uncommitted',choose(equals('uncommitted',0),str('Workbench.CreateIsolation.Uncommitted.None'),str('Workbench.CreateIsolation.Uncommitted',{count:bind('uncommitted')}))),
-   muted('StayNote',str('Workbench.CreateIsolation.StayNote')),
+   secondary('Uncommitted',choose(equals('uncommitted',0),str('Workbench.CreateIsolation.Uncommitted.None'),str('Workbench.CreateIsolation.Uncommitted',{count:bind('uncommitted')}))),
+   secondary('StayNote',str('Workbench.CreateIsolation.StayNote')),
    when(not('writable'),paragraph('Denied',str('Workbench.CreateIsolation.Denied'))),
    failure,
    frame('Acts',{...row,Justify:'End'},[button('Cancel',str('Standard.Action.Cancel'),event('requestClose')),button('Save',str('Workbench.CreateIsolation.Save'),event('save'),{disabled:choose('unsure',true,not('writable'))},'Primary')])

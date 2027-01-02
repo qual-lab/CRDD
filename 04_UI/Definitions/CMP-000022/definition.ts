@@ -26,6 +26,8 @@ export default {
    attr("Container","PaddingInline","Base.Interactive.Field.PaddingInline"),
    attr("Container","PaddingBlock","Base.Structural.Cell.PaddingBlock"),
    attr("Container","MinHeight","Value.64px"),
+   // 記入例は、入力した値と読み分けられる補足の色で示す。
+   attr("Hint","Fill",solid("Base.Structural.Secondary.Color"),{role:"Text"}),
    attr("Plane","Opacity",{"Default":"Value.1","Disabled":"Base.Interactive.Disabled.Opacity"}),
    // 設定の JSON など、桁をそろえて読む文字の書式。
    attr("Code","FontFamily","Base.Typography.Mono.FontFamily"),

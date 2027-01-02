@@ -355,10 +355,29 @@
    "apart2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "road", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "road", "item": "TSK-000192", "part": "attempt:ATM-000001"}},
    "apart3": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "road", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "road", "item": "TSK-000185"}},
    "manager": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "users", "profile": {"id": "yuki", "name": "Yuki", "initials": "YU", "role": "Manager", "link": {"status": "Linked", "account": "yuki"}}, "permitted": {"repositories": true, "workspaces": true, "users": true, "settings": true, "procedures": false}, "usersModel": {"$": "sample", "path": "UI-000021/sample.data.managerUsers"}},
+   "file0": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "files", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
    "file1": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "files", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "files", "item": "README.md"}},
    "file2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "files", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "files", "item": "docs/render-report.md"}},
    "file3": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "files", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "files", "item": "docs/acceptance.md"}},
    "file4": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "files", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "files", "item": "src/diff/render.ts"}},
+   "tabWork": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "road", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "road", "item": "MLS-000001"}},
+   "tabTopic": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "topics", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "topics", "item": "TOPIC-000037"}},
+   "tabHomework": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "homework", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "homework", "item": "48"}},
+   "tabMeeting": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "meet", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "meet", "item": "MTG-000014"}},
+   "tabRepository": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "repositories", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "repositories", "item": "atlas"}},
+   "tabWorkspace": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "workspaces", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "workspaces", "item": "atlas/ui-perf"}},
+   "tabUser": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "users", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "users", "item": "kaori"}},
+   "tabSettings": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "settings", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
+   "tabWork2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "road", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "road", "item": "OBJ-000021", "view": "schedule"}},
+   "tabTopic2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "topics", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "topics", "item": "TOPIC-000036"}},
+   "tabHomework2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "homework", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "homework", "item": "47"}},
+   "tabMeeting2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "meet", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "meet", "item": "MTG-000013"}},
+   "tabRepository2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "repositories", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "repositories", "item": "beacon"}},
+   "tabWorkspace2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "workspaces", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "workspaces", "item": "atlas/main"}},
+   "tabUser2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "users", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "users", "item": "ren", "view": "users"}},
+   "tabRecords": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "users", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "users", "view": "records"}},
+   "tabSettings2": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "settings", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "settings", "item": "coding", "view": "ai"}},
+   "tabTools": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "settings", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}, "startPlace": {"page": "settings", "view": "tools"}},
    "manageLost": {"access": {"$": "sample", "path": "UI-000021/sample.data.first"}, "current": "users", "profile": {"$": "sample", "path": "UI-000021/sample.data.owner"}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.every"}},
    "recoverRequest": {"access": {"stage": "Recovery", "session": "p7", "scope": "r1", "part": "Request"}, "current": "start", "profile": {"id": "yuki", "name": "Yuki", "initials": "YU", "role": "Manager", "link": {"status": "Unlinked"}}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
    "recoverApprove": {"access": {"stage": "Recovery", "session": "p7", "scope": "r1", "part": "Approval"}, "current": "start", "profile": {"id": "mio", "name": "Mio", "initials": "MI", "role": "Developer", "link": {"status": "Linked", "account": "mio-dev"}}, "permitted": {"$": "sample", "path": "UI-000021/sample.data.none"}},
@@ -1424,10 +1443,29 @@
    {"args": ["git", {"$": "any"}, {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"$": "raised", "at": 1}, {"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "git"}]},
    {"args": ["git", {"$": "any"}, {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "main"}}}, "again": [{"$": "raised", "at": 1}, {"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "direct"}]},
    {"args": ["summary", {"$": "any"}, {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "summary"}]},
+   {"args": ["files", [], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "file0"}]},
    {"args": ["files", [{"key": "path", "value": "README.md"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "file1"}]},
    {"args": ["files", [{"key": "path", "value": "docs/render-report.md"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "file2"}]},
    {"args": ["files", [{"key": "path", "value": "docs/acceptance.md"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "file3"}]},
-   {"args": ["files", [{"key": "path", "value": "src/diff/render.ts"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "file4"}]}
+   {"args": ["files", [{"key": "path", "value": "src/diff/render.ts"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "file4"}]},
+   {"args": ["road", [{"key": "state", "value": "hierarchy"}, {"key": "item", "value": "MLS-000001"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabWork"}]},
+   {"args": ["topics", [{"key": "item", "value": "TOPIC-000037"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabTopic"}]},
+   {"args": ["homework", [{"key": "item", "value": "48"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabHomework"}]},
+   {"args": ["meet", [{"key": "item", "value": "MTG-000014"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabMeeting"}]},
+   {"args": ["repositories", [{"key": "item", "value": "atlas"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabRepository"}]},
+   {"args": ["workspaces", [{"key": "item", "value": "atlas/ui-perf"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabWorkspace"}]},
+   {"args": ["users", [{"key": "state", "value": "users"}, {"key": "item", "value": "kaori"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabUser"}]},
+   {"args": ["settings", [{"key": "state", "value": "ai"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabSettings"}]},
+   {"args": ["road", [{"key": "state", "value": "schedule"}, {"key": "item", "value": "OBJ-000021"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabWork2"}]},
+   {"args": ["topics", [{"key": "item", "value": "TOPIC-000036"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabTopic2"}]},
+   {"args": ["homework", [{"key": "item", "value": "47"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabHomework2"}]},
+   {"args": ["meet", [{"key": "item", "value": "MTG-000013"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabMeeting2"}]},
+   {"args": ["repositories", [{"key": "item", "value": "beacon"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabRepository2"}]},
+   {"args": ["workspaces", [{"key": "item", "value": "atlas/main"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabWorkspace2"}]},
+   {"args": ["users", [{"key": "state", "value": "users"}, {"key": "item", "value": "ren"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabUser2"}]},
+   {"args": ["users", [{"key": "state", "value": "records"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabRecords"}]},
+   {"args": ["settings", [{"key": "state", "value": "ai"}, {"key": "item", "value": "coding"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabSettings2"}]},
+   {"args": ["settings", [{"key": "state", "value": "tools"}], {"$": "any"}, {"$": "any"}], "from": {"access": {"repository": {"id": "atlas"}, "workspace": {"id": "ui-perf"}}}, "again": [{"key": "theme", "value": {"$": "raised", "at": 2}}, {"key": "entry", "value": "tabTools"}]}
   ],
   "openApart": [
    {"args": [{"page": "road", "item": "TSK-000184", "part": "attempt:ATM-000002"}, {"$": "any"}, {"$": "any"}], "again": [{"key": "theme", "value": {"$": "raised", "at": 1}}, {"key": "entry", "value": "work"}]},
@@ -1449,9 +1487,9 @@
   "names": {
    "状態": {"tree": {"$": "str", "id": "Workbench.SourceControl.View.Tree"}, "review": {"$": "str", "id": "Workbench.SourceControl.View.Review"}, "log": {"$": "str", "id": "Workbench.SourceControl.View.History"}, "subs": {"$": "str", "id": "Workbench.SourceControl.View.Submodules"}, "ignore": {"$": "str", "id": "Workbench.SourceControl.View.Ignore"}},
    "表示データ": {"standard": "標準", "busy": "多件・長文", "empty": "0件", "loading": "未取得", "failure": "取得失敗", "denied": "権限不足", "changed": "別の操作で版が進んだ", "allStaged": "すべてステージした後", "committed": "コミットした後", "behind": "追跡先に新しいコミットがある", "pulled": "プルした後", "pushing": "プッシュの結果待ち", "unsure": "子の切替の結果待ち", "readOnly": "閲覧だけ", "added": "サブモジュールを加えた後", "main": "メイン（変更なし）", "conflicted": "メイン：競合が残る", "corrected": "メイン：競合の印を直した後", "resolved": "メイン：競合をすべてステージした後", "solved": "メイン：マージを完了した後", "docs": "docs-fix", "mainMerged": "メイン：docs-fix を取り込んだ後", "included": "除外パターンを外した後", "excluded": "除外パターンを加えた後"},
-   "開いた所": {"renDeveloper": "交代の確認用：Ren を開発者に変えた後", "renManager": "交代の確認用：Ren を管理担当に変えた後", "renBack": "交代の確認用：Ren を管理者へ戻した後", "renRevoked": "交代の確認用：Ren の失効の反映待ち", "renEnded": "交代の確認用：Ren の利用終了の反映待ち", "kaoriRevoked": "交代の確認用：山田 香織 の失効の反映待ち", "here": "この画面の最初", "git": "ソース管理へ直行", "summary": "通常の最初（サマリー）", "work": "行き先を明示（TSK-000184 の試行）", "direct": "Direct の作業領域", "apart1": "別に開いた参照（TSK-000184 の試行 #01）", "apart2": "別に開いた参照（TSK-000192 の試行）", "apart3": "別に開いた参照（TSK-000185）", "manager": "管理担当（Yuki）で利用者の管理", "file1": "別に開いたファイル（README.md）", "file2": "別に開いたファイル（docs/render-report.md）", "file3": "別に開いたファイル（docs/acceptance.md）", "file4": "別に開いたファイル（src/diff/render.ts）", "manageLost": "ユーザー管理へ直行", "recoverRequest": "再確立：申請する人（Yuki）", "recoverApprove": "再確立：指定された承認者（Mio）", "recoverAccept": "再確立：引き受ける本人（Yuki）", "standalone": "単体利用", "signIn": "ログイン", "expired": "本人の確認の期限切れ", "signInOnly": "ログイン：使える作業先が一つ", "signInGiven": "ログイン：行き先を指定（ソース管理）", "linkOne": "利用開始：連携すると作業先を選べる", "unlinked": "利用開始：未連携", "manageOnly": "利用開始：管理のみ", "notRegistered": "利用開始：登録なし", "noWorkspace": "利用開始：作業領域なし", "startFailure": "利用開始：取得失敗", "lost": "利用開始：作業先を失った", "lostOne": "利用開始：作業先を失った（残りは一つ）"}
+   "開いた所": {"renDeveloper": "交代の確認用：Ren を開発者に変えた後", "renManager": "交代の確認用：Ren を管理担当に変えた後", "renBack": "交代の確認用：Ren を管理者へ戻した後", "renRevoked": "交代の確認用：Ren の失効の反映待ち", "renEnded": "交代の確認用：Ren の利用終了の反映待ち", "kaoriRevoked": "交代の確認用：山田 香織 の失効の反映待ち", "here": "この画面の最初", "git": "ソース管理へ直行", "summary": "通常の最初（サマリー）", "work": "行き先を明示（TSK-000184 の試行）", "direct": "Direct の作業領域", "apart1": "別に開いた参照（TSK-000184 の試行 #01）", "apart2": "別に開いた参照（TSK-000192 の試行）", "apart3": "別に開いた参照（TSK-000185）", "manager": "管理担当（Yuki）で利用者の管理", "file0": "別に開いたファイル（未選択）", "file1": "別に開いたファイル（README.md）", "file2": "別に開いたファイル（docs/render-report.md）", "file3": "別に開いたファイル（docs/acceptance.md）", "file4": "別に開いたファイル（src/diff/render.ts）", "tabWork": "別に開いた計画と作業（MLS-000001）", "tabTopic": "別に開いたトピック（TOPIC-000037）", "tabHomework": "別に開いた宿題（48）", "tabMeeting": "別に開いた会議（MTG-000014）", "tabRepository": "別に開いたリポジトリ管理（atlas）", "tabWorkspace": "別に開いた作業領域管理（atlas/ui-perf）", "tabUser": "別に開いたユーザー管理（kaori）", "tabSettings": "別に開いた設定", "tabWork2": "別に開いた計画と作業（日程・OBJ-000021）", "tabTopic2": "別に開いたトピック（TOPIC-000036）", "tabHomework2": "別に開いた宿題（47）", "tabMeeting2": "別に開いた会議（MTG-000013）", "tabRepository2": "別に開いたリポジトリ管理（beacon）", "tabWorkspace2": "別に開いた作業領域管理（atlas/main）", "tabUser2": "別に開いたユーザー管理（ren）", "tabRecords": "別に開いたユーザー管理（手続きと操作記録）", "tabSettings2": "別に開いた設定（coding）", "tabTools": "別に開いた設定（ツール）", "manageLost": "ユーザー管理へ直行", "recoverRequest": "再確立：申請する人（Yuki）", "recoverApprove": "再確立：指定された承認者（Mio）", "recoverAccept": "再確立：引き受ける本人（Yuki）", "standalone": "単体利用", "signIn": "ログイン", "expired": "本人の確認の期限切れ", "signInOnly": "ログイン：使える作業先が一つ", "signInGiven": "ログイン：行き先を指定（ソース管理）", "linkOne": "利用開始：連携すると作業先を選べる", "unlinked": "利用開始：未連携", "manageOnly": "利用開始：管理のみ", "notRegistered": "利用開始：登録なし", "noWorkspace": "利用開始：作業領域なし", "startFailure": "利用開始：取得失敗", "lost": "利用開始：作業先を失った", "lostOne": "利用開始：作業先を失った（残りは一つ）"}
   },
-  "hint": "「開いた所」で始める場面を選べます。「ログイン」は、一度目だけ失敗する見本です。「ログイン：」で始まる二つは、そのまま進みます。リポジトリの Cinder と作業領域の spec-draft は、使えないときの見本です。使用先を替えると、離れた作業領域のソース管理は、見本の最初の状態へ戻ります。リポジトリを替えて戻ると、回答や編集など、仕事の記録もすべて最初の状態へ戻ります。"
+  "hint": "「開いた所」で始める場面を選べます。「別タブで開く」は、例のある対象と表示だけが開きます。「ログイン」は、一度目だけ失敗する見本です。「ログイン：」で始まる二つは、そのまま進みます。リポジトリの Cinder と作業領域の spec-draft は、使えないときの見本です。使用先を替えると、離れた作業領域のソース管理は、見本の最初の状態へ戻ります。リポジトリを替えて戻ると、回答や編集など、仕事の記録もすべて最初の状態へ戻ります。"
  },
  "guide": {
   "scenes": {
@@ -1460,7 +1498,7 @@
      "screen": "work",
      "narrow": false,
      "list": "list",
-     "view": "both",
+     "view": "Both",
      "query": "",
      "filter": "all",
      "pick": "OBJ-000021",
@@ -1895,69 +1933,13 @@
             "children": [{"part": "RefreshIcon", "of": "Icon.Small", "props": {"icon": "refresh"}}]
            },
            {
-            "part": "Toggle",
-            "of": "IconButton.Primary",
-            "when": {
-             "$": "all",
-             "of": [
-              {"$": "not", "of": {"$": "bind", "path": "narrow"}},
-              {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"}}
-             ]
-            },
-            "props": {
-             "label": {
-              "$": "concat",
-              "of": [
-               {
-                "$": "choose",
-                "when": {"$": "equals", "of": {"$": "bind", "path": "screen"}, "to": "summary"},
-                "to": "計画",
-                "other": "詳細"
-               },
-               {
-                "$": "choose",
-                "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "list"},
-                "to": "を開く",
-                "other": "を閉じる"
-               }
-              ]
-             },
-             "onClick": {
-              "$": "event",
-              "path": "show",
-              "args": [
-               {
-                "$": "choose",
-                "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "list"},
-                "to": "both",
-                "other": "list"
-               }
-              ]
-             }
-            },
-            "children": [
-             {
-              "part": "ToggleIcon",
-              "of": "Icon.Small",
-              "props": {
-               "icon": {
-                "$": "choose",
-                "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "list"},
-                "to": "open-detail",
-                "other": "close-detail"
-               }
-              }
-             }
-            ]
-           },
-           {
             "part": "Open",
             "of": "IconButton.Primary",
             "when": {
              "$": "all",
              "of": [
               {"$": "bind", "path": "narrow"},
-              {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"}}
+              {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "Second"}}
              ]
             },
             "props": {
@@ -1973,9 +1955,9 @@
                "を開く"
               ]
              },
-             "onClick": {"$": "event", "path": "show", "args": ["detail"]}
+             "onClick": {"$": "event", "path": "show", "args": ["Second"]}
             },
-            "children": [{"part": "OpenIcon", "of": "Icon.Small", "props": {"icon": "open-detail"}}]
+            "children": [{"part": "OpenIcon", "of": "Icon.Small", "props": {"icon": "right"}}]
            },
            {
             "part": "Apart",
@@ -1983,6 +1965,27 @@
             "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
             "props": {"label": "この見本を別タブで開く", "onClick": {"$": "event", "path": "apart"}},
             "children": [{"part": "ApartIcon", "of": "Icon.Small", "props": {"icon": "detach"}}]
+           },
+           {
+            "part": "Shown",
+            "of": "SplitSwitcher.Primary",
+            "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
+            "props": {
+             "first": {
+              "$": "choose",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "screen"}, "to": "summary"},
+              "to": "現在の状況",
+              "other": "一覧"
+             },
+             "second": {
+              "$": "choose",
+              "when": {"$": "equals", "of": {"$": "bind", "path": "screen"}, "to": "summary"},
+              "to": "計画",
+              "other": "詳細"
+             },
+             "value": {"$": "bind", "path": "view"},
+             "onChange": {"$": "event", "path": "show"}
+            }
            }
           ],
           "filter": [
@@ -2118,7 +2121,7 @@
                "$": "choose",
                "when": {
                 "$": "not",
-                "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"}
+                "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "Second"}
                },
                "to": "Visible",
                "other": "Collapsed"
@@ -2132,10 +2135,10 @@
                "when": {
                 "$": "choose",
                 "when": {"$": "bind", "path": "narrow"},
-                "to": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
+                "to": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "Second"},
                 "other": {
                  "$": "not",
-                 "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "list"}
+                 "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "First"}
                 }
                },
                "to": "Visible",
@@ -2461,7 +2464,7 @@
                          {
                           "$": "choose",
                           "when": {"$": "bind", "path": "narrow"},
-                          "to": "detail",
+                          "to": "Second",
                           "other": {"$": "bind", "path": "view"}
                          }
                         ]
@@ -2674,7 +2677,7 @@
                      {
                       "$": "choose",
                       "when": {"$": "bind", "path": "narrow"},
-                      "to": "detail",
+                      "to": "Second",
                       "other": {"$": "bind", "path": "view"}
                      }
                     ]
@@ -2741,7 +2744,7 @@
                      {
                       "$": "choose",
                       "when": {"$": "bind", "path": "narrow"},
-                      "to": "detail",
+                      "to": "Second",
                       "other": {"$": "bind", "path": "view"}
                      }
                     ]
@@ -2808,7 +2811,7 @@
                      {
                       "$": "choose",
                       "when": {"$": "bind", "path": "narrow"},
-                      "to": "detail",
+                      "to": "Second",
                       "other": {"$": "bind", "path": "view"}
                      }
                     ]
@@ -2875,7 +2878,7 @@
                      {
                       "$": "choose",
                       "when": {"$": "bind", "path": "narrow"},
-                      "to": "detail",
+                      "to": "Second",
                       "other": {"$": "bind", "path": "view"}
                      }
                     ]
@@ -2943,7 +2946,7 @@
                      {
                       "$": "choose",
                       "when": {"$": "bind", "path": "narrow"},
-                      "to": "detail",
+                      "to": "Second",
                       "other": {"$": "bind", "path": "view"}
                      }
                     ]
@@ -3010,7 +3013,7 @@
                      {
                       "$": "choose",
                       "when": {"$": "bind", "path": "narrow"},
-                      "to": "detail",
+                      "to": "Second",
                       "other": {"$": "bind", "path": "view"}
                      }
                     ]
@@ -3299,7 +3302,7 @@
                      {
                       "$": "choose",
                       "when": {"$": "bind", "path": "narrow"},
-                      "to": "detail",
+                      "to": "Second",
                       "other": {"$": "bind", "path": "view"}
                      }
                     ]
@@ -5586,7 +5589,7 @@
                           "to": {
                            "$": "choose",
                            "when": {"$": "bind", "path": "narrow"},
-                           "to": "detail",
+                           "to": "Second",
                            "other": {"$": "bind", "path": "view"}
                           },
                           "other": {"$": "bind", "path": "view"}
@@ -5652,7 +5655,7 @@
                           "to": {
                            "$": "choose",
                            "when": {"$": "bind", "path": "narrow"},
-                           "to": "detail",
+                           "to": "Second",
                            "other": {"$": "bind", "path": "view"}
                           },
                           "other": {"$": "bind", "path": "view"}
@@ -5717,7 +5720,7 @@
                           "to": {
                            "$": "choose",
                            "when": {"$": "bind", "path": "narrow"},
-                           "to": "detail",
+                           "to": "Second",
                            "other": {"$": "bind", "path": "view"}
                           },
                           "other": {"$": "bind", "path": "view"}
@@ -7717,7 +7720,7 @@
                           "to": {
                            "$": "choose",
                            "when": {"$": "bind", "path": "narrow"},
-                           "to": "detail",
+                           "to": "Second",
                            "other": {"$": "bind", "path": "view"}
                           },
                           "other": {"$": "bind", "path": "view"}
@@ -7782,7 +7785,7 @@
                           "to": {
                            "$": "choose",
                            "when": {"$": "bind", "path": "narrow"},
-                           "to": "detail",
+                           "to": "Second",
                            "other": {"$": "bind", "path": "view"}
                           },
                           "other": {"$": "bind", "path": "view"}
@@ -7847,7 +7850,7 @@
                           "to": {
                            "$": "choose",
                            "when": {"$": "bind", "path": "narrow"},
-                           "to": "detail",
+                           "to": "Second",
                            "other": {"$": "bind", "path": "view"}
                           },
                           "other": {"$": "bind", "path": "view"}
@@ -7916,47 +7919,8 @@
                      "part": "PlanBack",
                      "of": "Button.Secondary",
                      "when": {"$": "bind", "path": "narrow"},
-                     "props": {"onClick": {"$": "event", "path": "show", "args": ["both"]}},
+                     "props": {"onClick": {"$": "event", "path": "show", "args": ["Both"]}},
                      "children": [{"value": "状況へ"}]
-                    },
-                    {
-                     "part": "PlanWide",
-                     "of": "IconButton.Primary",
-                     "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
-                     "props": {
-                      "label": {
-                       "$": "choose",
-                       "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                       "to": "分割に戻す",
-                       "other": "計画を全幅で表示"
-                      },
-                      "onClick": {
-                       "$": "event",
-                       "path": "show",
-                       "args": [
-                        {
-                         "$": "choose",
-                         "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                         "to": "both",
-                         "other": "detail"
-                        }
-                       ]
-                      }
-                     },
-                     "children": [
-                      {
-                       "part": "PlanWideIcon",
-                       "of": "Icon.Small",
-                       "props": {
-                        "icon": {
-                         "$": "choose",
-                         "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                         "to": "split",
-                         "other": "maximize"
-                        }
-                       }
-                      }
-                     ]
                     }
                    ]
                   }
@@ -8279,47 +8243,8 @@
                      "part": "LostBack",
                      "of": "Button.Secondary",
                      "when": {"$": "bind", "path": "narrow"},
-                     "props": {"onClick": {"$": "event", "path": "show", "args": ["both"]}},
+                     "props": {"onClick": {"$": "event", "path": "show", "args": ["Both"]}},
                      "children": [{"value": "一覧へ"}]
-                    },
-                    {
-                     "part": "LostWide",
-                     "of": "IconButton.Primary",
-                     "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
-                     "props": {
-                      "label": {
-                       "$": "choose",
-                       "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                       "to": "分割に戻す",
-                       "other": "詳細を全幅で表示"
-                      },
-                      "onClick": {
-                       "$": "event",
-                       "path": "show",
-                       "args": [
-                        {
-                         "$": "choose",
-                         "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                         "to": "both",
-                         "other": "detail"
-                        }
-                       ]
-                      }
-                     },
-                     "children": [
-                      {
-                       "part": "LostWideIcon",
-                       "of": "Icon.Small",
-                       "props": {
-                        "icon": {
-                         "$": "choose",
-                         "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                         "to": "split",
-                         "other": "maximize"
-                        }
-                       }
-                      }
-                     ]
                     }
                    ]
                   }
@@ -8681,47 +8606,8 @@
                      "part": "GoalBack",
                      "of": "Button.Secondary",
                      "when": {"$": "bind", "path": "narrow"},
-                     "props": {"onClick": {"$": "event", "path": "show", "args": ["both"]}},
+                     "props": {"onClick": {"$": "event", "path": "show", "args": ["Both"]}},
                      "children": [{"value": "一覧へ"}]
-                    },
-                    {
-                     "part": "GoalWide",
-                     "of": "IconButton.Primary",
-                     "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
-                     "props": {
-                      "label": {
-                       "$": "choose",
-                       "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                       "to": "分割に戻す",
-                       "other": "詳細を全幅で表示"
-                      },
-                      "onClick": {
-                       "$": "event",
-                       "path": "show",
-                       "args": [
-                        {
-                         "$": "choose",
-                         "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                         "to": "both",
-                         "other": "detail"
-                        }
-                       ]
-                      }
-                     },
-                     "children": [
-                      {
-                       "part": "GoalWideIcon",
-                       "of": "Icon.Small",
-                       "props": {
-                        "icon": {
-                         "$": "choose",
-                         "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                         "to": "split",
-                         "other": "maximize"
-                        }
-                       }
-                      }
-                     ]
                     }
                    ]
                   }
@@ -9638,47 +9524,8 @@
                      "part": "DiffBack",
                      "of": "Button.Secondary",
                      "when": {"$": "bind", "path": "narrow"},
-                     "props": {"onClick": {"$": "event", "path": "show", "args": ["both"]}},
+                     "props": {"onClick": {"$": "event", "path": "show", "args": ["Both"]}},
                      "children": [{"value": "一覧へ"}]
-                    },
-                    {
-                     "part": "DiffWide",
-                     "of": "IconButton.Primary",
-                     "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
-                     "props": {
-                      "label": {
-                       "$": "choose",
-                       "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                       "to": "分割に戻す",
-                       "other": "詳細を全幅で表示"
-                      },
-                      "onClick": {
-                       "$": "event",
-                       "path": "show",
-                       "args": [
-                        {
-                         "$": "choose",
-                         "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                         "to": "both",
-                         "other": "detail"
-                        }
-                       ]
-                      }
-                     },
-                     "children": [
-                      {
-                       "part": "DiffWideIcon",
-                       "of": "Icon.Small",
-                       "props": {
-                        "icon": {
-                         "$": "choose",
-                         "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                         "to": "split",
-                         "other": "maximize"
-                        }
-                       }
-                      }
-                     ]
                     }
                    ]
                   }
@@ -9776,7 +9623,7 @@
      ]
     },
     "events": {
-     "go": [{"set": {"screen": {"$": "raised", "at": 0}, "view": "both"}}],
+     "go": [{"set": {"screen": {"$": "raised", "at": 0}, "view": "Both"}}],
      "show": [{"set": {"view": {"$": "raised", "at": 0}}}],
      "look": [{"set": {"list": {"$": "raised", "at": 0}}}],
      "find": [{"set": {"query": {"$": "raised", "at": 0}}}],
@@ -9811,35 +9658,35 @@
      "openRun": [
       {
        "args": [{"workspace": "perf", "task": "OBJ-000021", "attempt": "attempt0"}],
-       "set": {"screen": "work", "pick": "OBJ-000021", "view": "both", "space": "perf"}
+       "set": {"screen": "work", "pick": "OBJ-000021", "view": "Both", "space": "perf"}
       },
       {
        "args": [{"workspace": "main", "task": "OBJ-000021", "attempt": "attempt0"}],
-       "set": {"screen": "work", "pick": "OBJ-000021", "view": "both", "space": "main"}
+       "set": {"screen": "work", "pick": "OBJ-000021", "view": "Both", "space": "main"}
       },
       {
        "args": [{"workspace": "perf", "task": "OBJ-000022", "attempt": "attempt1"}],
-       "set": {"screen": "work", "pick": "OBJ-000022", "view": "both", "space": "perf"}
+       "set": {"screen": "work", "pick": "OBJ-000022", "view": "Both", "space": "perf"}
       },
       {
        "args": [{"workspace": "main", "task": "OBJ-000022", "attempt": "attempt1"}],
-       "set": {"screen": "work", "pick": "OBJ-000022", "view": "both", "space": "main"}
+       "set": {"screen": "work", "pick": "OBJ-000022", "view": "Both", "space": "main"}
       },
       {
        "args": [{"workspace": "perf", "task": "OBJ-000024", "attempt": "attempt3"}],
-       "set": {"screen": "work", "pick": "OBJ-000024", "view": "both", "space": "perf"}
+       "set": {"screen": "work", "pick": "OBJ-000024", "view": "Both", "space": "perf"}
       },
       {
        "args": [{"workspace": "main", "task": "OBJ-000024", "attempt": "attempt3"}],
-       "set": {"screen": "work", "pick": "OBJ-000024", "view": "both", "space": "main"}
+       "set": {"screen": "work", "pick": "OBJ-000024", "view": "Both", "space": "main"}
       },
       {
        "args": [{"workspace": "perf", "task": "OBJ-000025", "attempt": "attempt4"}],
-       "set": {"screen": "work", "pick": "OBJ-000025", "view": "both", "space": "perf"}
+       "set": {"screen": "work", "pick": "OBJ-000025", "view": "Both", "space": "perf"}
       },
       {
        "args": [{"workspace": "main", "task": "OBJ-000025", "attempt": "attempt4"}],
-       "set": {"screen": "work", "pick": "OBJ-000025", "view": "both", "space": "main"}
+       "set": {"screen": "work", "pick": "OBJ-000025", "view": "Both", "space": "main"}
       }
      ],
      "modeSrc": [
@@ -9947,7 +9794,7 @@
     },
     "options": {
      "構成": {"計画と作業": {"screen": "work"}, "サマリー": {"screen": "summary"}, "ソース管理": {"screen": "git"}},
-     "表示": {"一覧と詳細": {"view": "both"}, "一覧": {"view": "list"}, "詳細": {"view": "detail"}},
+     "表示": {"一覧と詳細": {"view": "Both"}, "一覧": {"view": "First"}, "詳細": {"view": "Second"}},
      "目標": {
       "結果一覧の表示を高速化": {"pick": "OBJ-000021"},
       "条件を保存して再利用": {"pick": "OBJ-000022"},
@@ -10019,7 +9866,7 @@
     "id": "header",
     "name": "Page Header",
     "label": "表示と操作",
-    "text": "1面に1つ固定。タイトル、任意の表示切替、更新、詳細の開閉、別タブの順。全幅時は開閉位置を空け、詳細で分割に戻します。",
+    "text": "1面に1つ固定。タイトル、任意の表示切替、更新、別タブ、左右の見せ方の切替の順。どちらの領域を隠しても、切替は同じ位置に残します。",
     "parts": ["CMP-000093"],
     "examples": ["CMP-000069", "CMP-000011", "CMP-000006"],
     "at": [
@@ -10027,7 +9874,10 @@
      {"role": "heading", "name": "サマリー"},
      {"role": "heading", "name": "ソース管理"},
      {"role": "button", "name": "更新"},
-     {"role": "button", "name": "この見本を別タブで開く"}
+     {"role": "button", "name": "この見本を別タブで開く"},
+     {"role": "radiogroup", "name": "表示する領域"},
+     {"role": "button", "name": "詳細を開く"},
+     {"role": "button", "name": "計画を開く"}
     ]
    },
    {
@@ -10066,16 +9916,13 @@
     "id": "detail",
     "name": "Detail Pane",
     "label": "根拠と判断",
-    "text": "必要なときだけ。対象と次の操作を固定し、根拠は独立して読みます。全幅から同じ位置に復帰。右が計画のときは選択に連動させません。",
+    "text": "必要なときだけ。対象と次の操作を固定し、根拠は独立して読みます。右が計画のときは選択に連動させません。",
     "parts": ["CMP-000092"],
     "examples": ["CMP-000034", "CMP-000073", "CMP-000005", "CMP-000006"],
     "at": [
      {"role": "region", "name": "計画の内容"},
      {"role": "region", "name": "目標の詳細の内容"},
-     {"role": "region", "name": "差分の内容"},
-     {"role": "button", "name": "詳細を全幅で表示"},
-     {"role": "button", "name": "計画を全幅で表示"},
-     {"role": "button", "name": "分割に戻す"}
+     {"role": "region", "name": "差分の内容"}
     ],
     "show": {"wide": {"表示": "一覧と詳細"}, "narrow": {"表示": "詳細"}}
    },

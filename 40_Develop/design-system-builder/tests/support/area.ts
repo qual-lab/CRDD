@@ -183,6 +183,7 @@ export type Evaluated = {
       place: string;
       kind: string;
       ratio: number | null;
+      reference?: number;
       need: number;
       reason: string;
       front: string;

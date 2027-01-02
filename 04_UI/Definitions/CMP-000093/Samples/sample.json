@@ -11,7 +11,7 @@
   "small": false,
   "area": "records",
   "hall": "main",
-  "view": "both",
+  "view": "Both",
   "told": ""
  },
  "composition": {
@@ -189,56 +189,22 @@
          "children": [{"part": "RefreshIcon", "of": "Icon.Small", "props": {"icon": "refresh"}}]
         },
         {
-         "part": "Detail",
-         "of": "IconButton.Primary",
-         "when": {
-          "$": "all",
-          "of": [
-           {"$": "not", "of": {"$": "bind", "path": "narrow"}},
-           {"$": "not", "of": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"}}
-          ]
-         },
-         "props": {
-          "label": {
-           "$": "choose",
-           "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"},
-           "to": "詳細を閉じる",
-           "other": "詳細を開く"
-          },
-          "onClick": {
-           "$": "event",
-           "path": "show",
-           "args": [
-            {
-             "$": "choose",
-             "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"},
-             "to": "list",
-             "other": "both"
-            }
-           ]
-          }
-         },
-         "children": [
-          {
-           "part": "DetailIcon",
-           "of": "Icon.Small",
-           "props": {
-            "icon": {
-             "$": "choose",
-             "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"},
-             "to": "close-detail",
-             "other": "open-detail"
-            }
-           }
-          }
-         ]
-        },
-        {
          "part": "Apart",
          "of": "IconButton.Primary",
          "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
          "props": {"label": "別タブで開く", "onClick": {"$": "event", "path": "apart"}},
          "children": [{"part": "ApartIcon", "of": "Icon.Small", "props": {"icon": "detach"}}]
+        },
+        {
+         "part": "Shown",
+         "of": "SplitSwitcher.Primary",
+         "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
+         "props": {
+          "first": "一覧",
+          "second": "詳細",
+          "value": {"$": "bind", "path": "view"},
+          "onChange": {"$": "event", "path": "show"}
+         }
         }
        ]
       },
@@ -263,13 +229,13 @@
                 "$": "all",
                 "of": [
                  {"$": "bind", "path": "narrow"},
-                 {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"}
+                 {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "Both"}
                 ]
                },
-               "to": "list",
+               "to": "First",
                "other": {"$": "bind", "path": "view"}
               },
-              "to": "detail"
+              "to": "Second"
              }
             },
             "to": "Visible",
@@ -294,13 +260,13 @@
                   "$": "all",
                   "of": [
                    {"$": "bind", "path": "narrow"},
-                   {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "both"}
+                   {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "Both"}
                   ]
                  },
-                 "to": "list",
+                 "to": "First",
                  "other": {"$": "bind", "path": "view"}
                 },
-                "to": "list"
+                "to": "First"
                }
               }
              ]
@@ -325,7 +291,7 @@
                "$": "event",
                "path": "show",
                "args": [
-                {"$": "choose", "when": {"$": "bind", "path": "narrow"}, "to": "detail", "other": "both"}
+                {"$": "choose", "when": {"$": "bind", "path": "narrow"}, "to": "Second", "other": "Both"}
                ]
               }
              },
@@ -369,47 +335,8 @@
                "part": "ToList",
                "of": "Button.Secondary",
                "when": {"$": "bind", "path": "narrow"},
-               "props": {"onClick": {"$": "event", "path": "show", "args": ["list"]}},
+               "props": {"onClick": {"$": "event", "path": "show", "args": ["First"]}},
                "children": [{"value": "一覧へ"}]
-              },
-              {
-               "part": "Wide",
-               "of": "IconButton.Primary",
-               "when": {"$": "not", "of": {"$": "bind", "path": "narrow"}},
-               "props": {
-                "label": {
-                 "$": "choose",
-                 "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                 "to": "分割に戻す",
-                 "other": "詳細を全幅で表示"
-                },
-                "onClick": {
-                 "$": "event",
-                 "path": "show",
-                 "args": [
-                  {
-                   "$": "choose",
-                   "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                   "to": "both",
-                   "other": "detail"
-                  }
-                 ]
-                }
-               },
-               "children": [
-                {
-                 "part": "WideIcon",
-                 "of": "Icon.Small",
-                 "props": {
-                  "icon": {
-                   "$": "choose",
-                   "when": {"$": "equals", "of": {"$": "bind", "path": "view"}, "to": "detail"},
-                   "to": "split",
-                   "other": "maximize"
-                  }
-                 }
-                }
-               ]
               }
              ]
             },

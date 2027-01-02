@@ -219,22 +219,6 @@
   "draft": "除外パターン",
   "description": "Git の管理から外すパターンを扱う表示と、その一覧の名前"
  },
- "SourceControl.View.CloseDetail": {
-  "draft": "詳細を閉じる",
-  "description": "一覧だけを見せる操作"
- },
- "SourceControl.View.OpenDetail": {
-  "draft": "詳細を開く",
-  "description": "一覧と詳細を並べる操作"
- },
- "SourceControl.View.WidenDetail": {
-  "draft": "詳細を全幅で表示",
-  "description": "一覧を隠して詳細を広げる操作。倍率を合わせる「全体表示」とは違う"
- },
- "SourceControl.View.RestoreSplit": {
-  "draft": "分割に戻す",
-  "description": "広げた詳細を、一覧と並べた表示へ戻す操作"
- },
  "SourceControl.View.List": {
   "draft": "一覧",
   "description": "一覧の領域の名前。狭い幅で戻る操作の名前にも使う"
@@ -325,7 +309,7 @@
  },
  "SourceControl.Change.FilterReview": {
   "draft": "ファイル名・パス",
-  "description": "検索欄の名前。変更レビューのファイルを絞り込む"
+  "description": "検索欄の名前。変更レビューのファイルを絞り込む。コミットの変更ファイルでは、欄の中の文に使う"
  },
  "SourceControl.Change.HiddenFiles": {
   "draft": "表示 {shown} / {total} 件　非表示の選択 {hidden} 件（操作対象外）",
@@ -500,14 +484,6 @@
  "SourceControl.History.Empty": {
   "draft": "コミットがありません。",
   "description": "履歴に一件もコミットがないとき"
- },
- "SourceControl.History.Show": {
-  "draft": "履歴を表示",
-  "description": "隠したコミットの一覧を見せる操作"
- },
- "SourceControl.History.Hide": {
-  "draft": "履歴を閉じる",
-  "description": "コミットの一覧を隠す操作"
  },
  "SourceControl.History.StepCommits": {
   "draft": "履歴",
@@ -1400,18 +1376,6 @@
   "draft": "案件を比較",
   "description": "案件比較の画面へ進む"
  },
- "Summary.ShowNow": {
-  "draft": "現在の状況を広げる",
-  "description": "左だけを見せる"
- },
- "Summary.ShowPlan": {
-  "draft": "計画を広げる",
-  "description": "右だけを見せる"
- },
- "Summary.ShowBoth": {
-  "draft": "左右に並べる",
-  "description": "両方を見せる見せ方に戻す"
- },
  "Summary.Milestone": {
   "draft": "推進中のマイルストーン",
   "description": "計画の先頭の節"
@@ -1547,20 +1511,6 @@
  "Summary.Tasks": {
   "draft": "件",
   "description": "内訳の図の単位"
- },
- "Summary.StateCount": {
-  "draft": "{state} {count}",
-  "description": "状態と件数。選ぶとその条件の一覧へ進む",
-  "parameters": {
-   "state": {
-    "type": "text",
-    "example": ":判断待ち"
-   },
-   "count": {
-    "type": "number",
-    "example": "2"
-   }
-  }
  },
  "Summary.Loading": {
   "draft": "サマリーを取得しています",
@@ -1795,14 +1745,6 @@
  "Files.UnreadAdvice": {
   "draft": "ファイルがないこととは区別しています。使用先と権限を確かめて、更新してください",
   "description": "一覧を読めないときの案内"
- },
- "Shared.Widen": {
-  "draft": "詳細を広げる",
-  "description": "詳細だけを見せる操作"
- },
- "Shared.ShowBoth": {
-  "draft": "左右に並べる",
-  "description": "一覧と詳細を並べる操作"
  },
  "Shared.Loading": {
   "draft": "{name}を取得しています",
@@ -4341,14 +4283,6 @@
  "PlanAndWork.Reschedule": {
   "draft": "期限を見直す",
   "description": "予定日・期限を変える操作"
- },
- "PlanAndWork.ShowBoth": {
-  "draft": "左右に並べる",
-  "description": "一覧と詳細を並べる操作"
- },
- "PlanAndWork.Widen": {
-  "draft": "詳細を広げる",
-  "description": "詳細だけを見せる操作"
  },
  "PlanAndWork.Unselected": {
   "draft": "左の一覧から、作業を選んでください",

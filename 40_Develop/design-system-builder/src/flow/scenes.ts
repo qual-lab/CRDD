@@ -841,6 +841,30 @@ export function flowOf(
       return r.map(({ x, by }) => ({ x, by, row: first.x.path }));
     });
   };
+  /** 段の中がそのまま次の段に分かれ、いつもその一つが見えるものは、外側だけの場面を作らない。中の段を、外側の並びの同じ位置に入れる。 */
+  const unfold = (all: readonly Stage[]): readonly Stage[] => {
+    const moved = new Set<Stage>(),
+      inner = (of: Stage): readonly Stage[] => {
+        const inside = all.filter(
+          (g) => g.x !== of.x && chainOf(g.x).includes(of.x),
+        );
+        for (const row of unique(inside.map((g) => g.row))) {
+          const list = inside.filter((g) => g.row === row);
+          if (
+            can([
+              ...conditionsOf(of.by),
+              ...list.map((g) => not(and(conditionsOf(g.by)))),
+            ])
+          )
+            continue;
+          for (const g of list) moved.add(g);
+          return list.flatMap(inner).map((g) => ({ ...g, row: of.row }));
+        }
+        return [of];
+      },
+      made = all.map((g) => [g, inner(g)] as const);
+    return made.flatMap(([g, list]) => (moved.has(g) ? [] : list));
+  };
   for (const look of looks) {
     const { tree } = look,
       shown = (e: Placed): Term => and(conditionsOf(e)),
@@ -853,13 +877,13 @@ export function flowOf(
           { item: reduce(e.props.item), label: labelOf(e) },
         ]);
       }
-    const groups = [
+    const groups = unfold([
       ...stagesIn(
         look,
         tree.all.filter((e) => !e.up),
       ),
       ...tree.all.flatMap((e) => stagesIn(look, e.inside)),
-    ];
+    ]);
     for (const e of tree.all) {
       const over = overs.get(e.path);
       if (over) {
@@ -1732,7 +1756,8 @@ export function flowOf(
             old && x.place.order !== undefined
               ? x.place.order > must(old.order)
                 ? "advance"
-                : suppliedBy(of.elem, must(x.place.spots[0]).elem)
+                : // 段の中にさらに段を並べても、いまの段を並べた部品が、戻る操作を持つ。
+                  suppliedBy(of.elem, must(old.spots[0]).elem)
                   ? "back"
                   : "go"
               : x.place.scene.kind === "main" && tab

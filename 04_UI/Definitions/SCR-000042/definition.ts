@@ -9,12 +9,12 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -26,7 +26,6 @@ const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:rea
 }})
 const sections=(id:string,label:Value,identity:Value,list:readonly Readonly<{id:string;title:Str;content:readonly Placed[]}>[]):Placed=>({part:id,of:'SectionNavigation.Primary',identity,appearance:{Container:{HeightMode:'Fill'},Content:{HeightMode:'Fill'}},props:{label,sections:list.map(x=>({id:x.id,title:x.title,content:nodes(frame(id+x.id,{Gap:'L6',WidthMode:'Fill'},x.content))}))}})
 const bare={Content:{Container:{Scroll:'None',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
-const widen:Placed=when(not('narrow'),iconButton('Widen',choose(equals('display','detail'),'split','maximize'),choose(equals('display','detail'),str('Workbench.Shared.ShowBoth'),str('Workbench.Shared.Widen')),event('show',choose(equals('display','detail'),'both','detail'))))
 const back:Placed=when(present('origin'),button('Back',bind('origin'),event('goBack')))
 const refresh:Placed=iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update'))
 const unread=(name:Str):Placed=>{
@@ -41,12 +40,12 @@ const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Ve
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
 const name=str('Workbench.Function.Comparison'),ready=equals('model.status','Ready')
 const table:Placed={part:'Table',of:'Table.Primary',props:{label:str('Workbench.ProjectComparison.Table'),
- headers:repeat({of:bind('heads'),as:'h',key:bind('h.id')},nodes(frame('Head',{Gap:'L1'},[text('HeadName','BodyMedium',bind('h.label'),{weight:'Bold'}),when(present('h.at'),muted('HeadAt',bind('h.at'))),when(bind('h.base'),badge('HeadBase',str('Workbench.ProjectComparison.Base'),'Accent','Outlined'))]))),
+ headers:repeat({of:bind('heads'),as:'h',key:bind('h.id')},nodes(frame('Head',{Gap:'L1'},[text('HeadName','BodyMedium',bind('h.label'),{weight:'Bold',tone:'Strong'}),when(present('h.at'),secondary('HeadAt',bind('h.at'))),when(bind('h.base'),badge('HeadBase',str('Workbench.ProjectComparison.Base'),'Accent','Outlined'))]))),
  rows:repeat({of:bind('lines'),as:'l',key:bind('l.id')},{id:bind('l.id'),cells:repeat({of:bind('l.cells'),as:'c',key:bind('c.id')},nodes(
   when(not(present('c.key')),text('MetricName','BodyMedium',bind('c.label'),{weight:'Medium',lines:'Keep'})),
   {...frame('Cell',{Gap:'L1'},[
    {part:'Pick',of:'Button.Toggle',props:{label:bind('c.name'),pressed:bind('c.chosen'),onPressedChange:event('choose',bind('c.key'))},children:[words(bind('c.label'))]},
-   when(present('c.note'),muted('CellNote',bind('c.note')))
+   when(present('c.note'),secondary('CellNote',bind('c.note')))
   ]),when:present('c.key')}
  ))})
 }}
@@ -62,7 +61,7 @@ const listing:Placed={part:'Listing',of:'Container.Panel',props:{label:str('Work
  ])
 ]}
 const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbench.ProjectComparison.Detail'),memoryId:concat(bind('memoryId'),' Detail ',bind('selectedKey'))},appearance:bare,slots:{header:[frame('DetailHead',{WidthMode:'Fill',Gap:'L3'},[
- frame('DetailTop',line,[text('DetailTitle','HeadingSmall',choose(present('value'),bind('value.title'),str('Workbench.ProjectComparison.Detail')),{role:'Heading2'}),widen]),outcome
+ frame('DetailTop',line,[text('DetailTitle','HeadingSmall',choose(present('value'),bind('value.title'),str('Workbench.ProjectComparison.Detail')),{role:'Heading2',tone:'Strong'})])
 ])]},children:[
  when(not(present('value')),state('NoValue','Unselected',str('Workbench.ProjectComparison.NoValue'))),
  {...sections('ValueSections',str('Workbench.ProjectComparison.Sections'),bind('selectedKey'),[
@@ -73,7 +72,7 @@ const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbe
   ]},
   {id:'source',title:str('Workbench.ProjectComparison.Section.Source'),content:[
    listOf('Sources',str('Workbench.ProjectComparison.Sources'),'value.sources',str('Workbench.ProjectComparison.NoSources'),{title:bind('x.label'),overline:bind('x.id'),supporting:bind('x.detail')}),
-   muted('ReadOnlyNote',str('Workbench.ProjectComparison.ReadOnly')),
+   secondary('ReadOnlyNote',str('Workbench.ProjectComparison.ReadOnly')),
    frame('SourceActs',row,[
     button('ToCell',str('Workbench.ProjectComparison.ToCell'),event('returnToTable')),
     {...button('OpenRecord',str('Workbench.ProjectComparison.OpenRecord'),event('openRecord')),when:all('value.current',present('value.link'))},
@@ -98,15 +97,14 @@ export default {
   Head:{id:'text',label:'text',at:'text?',base:'boolean'},
   Cell:{id:'text',label:'text',key:'text?',name:'text?',note:'text?',chosen:'boolean'},
   Line:{id:'text',cells:'Cell[]'},
-  Chosen:{title:'text',label:'text',at:'text',diff:'text?',lack:'text?',parts:'Part[]',sources:'Source[]',project:'text',current:'boolean',link:'text?'},
-  Display:['both','detail']
+  Chosen:{title:'text',label:'text',at:'text',diff:'text?',lack:'text?',parts:'Part[]',sources:'Source[]',project:'text',current:'boolean',link:'text?'}
  },
  properties:{
   model:{type:'Model',note:'本人が読める案件の、時点ごとの値。読めない案件は、存在も件数も渡さない'},
   origin:{type:'str?',note:'元の画面へ戻る操作の文言'},
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'選択・位置を覚える名前'},
-  display:{type:'Display',state:true,default:'both',remember:'memoryId'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
   point:{type:'text?',state:true,remember:'memoryId',note:'選んだ時点'},
   base:{type:'text?',state:true,remember:'memoryId',note:'選んだ基準の案件'},
   picked:{type:'text[]?',state:true,remember:'memoryId',note:'選んだ比較集合。省くと、読める案件のすべて'},
@@ -140,27 +138,32 @@ export default {
   goBack:{note:'元の画面へ戻る要求'}
  },
  methods:{
-  show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
+  show:{args:['SplitSwitcher.SplitShown'],run:({setDisplay}:Methods,to:Methods['display'])=>setDisplay(to)},
   choosePoint:{args:['text'],run:({setPoint}:Methods,to:string)=>setPoint(to)},
   chooseBase:{args:['text'],run:({setBase}:Methods,to:string)=>setBase(to)},
   chooseSet:{args:['text[]'],run:({setPicked}:Methods,to:readonly string[])=>setPicked([...to])},
   choose:{args:['text'],run:({setChosen,setStep}:Methods,key:string)=>{setChosen(key);setStep(1)}},
   turnStep:{args:['number'],run:({setStep,returnToTable}:Methods,to:number)=>{if(to>0)setStep(1);else returnToTable()}},
-  returnToTable:{note:'表へ戻る。時点・基準・選んだ値と、表の位置は、そのまま残す',run:({value,selectedKey,setStep,setDisplay,display,afterUpdate,children}:Methods)=>{
-   setStep(0);if(display==='detail')setDisplay('both')
+  returnToTable:{note:'表へ戻る。時点・基準・選んだ値と、表の位置は、そのまま残す',run:({value,selectedKey,setStep,setDisplay,narrow,display,afterUpdate,children}:Methods)=>{
+   setStep(0);if(!narrow&&display==='Second')setDisplay('Both')
    afterUpdate(()=>{const [metric='',project='']=selectedKey.split(' '),cell=value&&children.Pick(metric,project);if(cell)cell.focus();else children.Listing?.focus()})
   }},
   openRecord:{run:({value,open}:Methods)=>{if(value?.link)open(value.link)}},
   update:{run:({refresh:again,setNotice}:Methods)=>{const ok=again();setNotice(ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed'))}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&step?children.Detail:children.Listing)?.focus()}
+  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children,display}:Methods)=>((narrow?step:display==='Second')?children.Detail:children.Listing)?.focus()}
  },
  composition:{part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow')},slots:{
   title:[text('Title','HeadingLarge',name,{lines:'Keep'})],
-  actions:[frame('Tools',{...row,Gap:'L3'},[back,refresh])],
+  actions:[frame('Tools',{...row,Gap:'L3'},[back,refresh,
+    when(all(ready,not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.ProjectComparison.List'),second:str('Workbench.ProjectComparison.Detail'),value:bind('display'),onChange:event('show')}})
+   ])],
   children:[
+   // 左右のどちらを隠しても、狭い幅でどちらの段にいても見えるように、結果は分けた領域の外に置く。
+   {...frame('Notices',{...stack,PaddingBlock:'L4',PaddingInline:'L6'},[outcome]),when:all(ready,present('notice'))},
    {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:ready,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
-    {name:str('Workbench.ProjectComparison.List'),min:30,visibility:choose('narrow','Visible',choose(equals('display','detail'),'Collapsed','Visible'))},{name:str('Workbench.ProjectComparison.Detail'),min:30}
-   ]},children:[listing,detail]},
+     {name:str('Workbench.ProjectComparison.List'),min:30,visibility:choose(all(not('narrow'),equals('display','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.ProjectComparison.Detail'),min:30,visibility:choose(all(not('narrow'),equals('display','First')),'Collapsed','Visible')}
+    ]},children:[listing,detail]},
    unread(name)
   ]
  }}

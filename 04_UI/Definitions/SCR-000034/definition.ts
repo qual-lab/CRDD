@@ -5,7 +5,7 @@ const row={Container:{Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'L4'}}
 const text=(id:string,value:Value,props?:Readonly<Record<string,Value>>):Placed=>({part:id,of:'Text.BodyMedium',children:[words(value)],...(props?{props}:{})})
 const button=(id:string,variant:'Primary'|'Secondary'|'Danger',label:Value,onClick:Value,more?:Readonly<Record<string,Value>>):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...more},children:[words(label)]})
 /** 名前と値の一行。 */
-const line=(id:string,name:Value,value:Value,when?:Test):Placed=>({part:id,of:'Frame.Primary',appearance:row,...(when?{when}:{}),children:[text(id+'Name',name,{tone:'Muted'}),text(id+'Value',value,{lines:'Anywhere'})]})
+const line=(id:string,name:Value,value:Value,when?:Test):Placed=>({part:id,of:'Frame.Primary',appearance:row,...(when?{when}:{}),children:[text(id+'Name',name,{tone:'Secondary'}),text(id+'Value',value,{lines:'Anywhere'})]})
 /** 見出しの付いた区画。 */
 const section=(id:string,title:Value,children:readonly Placed[],when?:Test):Placed=>({part:id,of:'Frame.Primary',props:{role:'Section',label:title},appearance:{Container:{Gap:'L4',PaddingBlockStart:'L6'}},...(when?{when}:{}),children:[
  {part:id+'Title',of:'Frame.Primary',props:{role:'Heading3'},children:[{part:id+'TitleText',of:'Text.HeadingSmall',children:[words(title)]}]},...children
@@ -81,13 +81,13 @@ export default {
   {part:'Content',of:'Frame.Primary',appearance:{Container:{WidthMode:'Fill',Gap:'L4',PaddingBlockStart:'L6'}},children:[
    {part:'Person',of:'Frame.Primary',appearance:row,children:[
     {part:'Figure',of:'Avatar.Large',props:{initials:bind('model.initials')}},
-    {part:'PersonName',of:'Text.HeadingSmall',props:{lines:'Anywhere'},children:[words(bind('model.name'))]},
-    text('PersonRole',bind('role'),{tone:'Muted'})
+    {part:'PersonName',of:'Text.HeadingSmall',props:{lines:'Anywhere',tone:'Strong'},children:[words(bind('model.name'))]},
+    text('PersonRole',bind('role'),{tone:'Secondary'})
    ]},
    section('Host',str('Workbench.Profile.Host'),[
     line('HostState',str('Workbench.Profile.HostName'),bind('linkState')),
     line('HostAccount',str('Workbench.Profile.Account'),bind('account'),present('account')),
-    {part:'HostGuide',of:'Text.BodySmall',props:{tone:'Muted'},children:[words(str('Workbench.Profile.HostGuide'))]},
+    {part:'HostGuide',of:'Text.BodySmall',props:{tone:'Secondary'},children:[words(str('Workbench.Profile.HostGuide'))]},
     {part:'Residual',of:'@Region',when:bind('residual'),props:{role:'Status'},appearance:{Flow:'Text'},children:[words(str('Workbench.Profile.Residual'))]},
     told('LinkFailure','Alert','linkProblem'),
     {part:'HostActions',of:'Frame.Primary',appearance:row,children:[
@@ -100,7 +100,7 @@ export default {
     {part:'PersonalActions',of:'Frame.Primary',appearance:row,children:[button('OpenPersonal','Secondary',str('Workbench.Profile.OpenPersonal'),event('personal'))]}
    ]),
    section('Session',str('Workbench.Profile.Session'),[
-    {part:'SessionGuide',of:'Text.BodySmall',props:{tone:'Muted'},children:[words(str('Workbench.Profile.SessionGuide'))]},
+    {part:'SessionGuide',of:'Text.BodySmall',props:{tone:'Secondary'},children:[words(str('Workbench.Profile.SessionGuide'))]},
     told('SignOutFailure','Alert','signOutFailure'),
     {part:'SessionActions',of:'Frame.Primary',appearance:row,children:[button('SignOut','Secondary',choose('signingOut',str('Workbench.Profile.SigningOut'),str('Workbench.Profile.SignOut')),event('signOut'),{unavailable:bind('signingOut')})]}
    ],bind('shared'))

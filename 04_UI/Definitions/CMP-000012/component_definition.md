@@ -27,10 +27,17 @@ Variant は Primary だけとする。
 |---|---|
 | Header | 名前の範囲 |
 | Icon | 図柄だけ |
+| None | 開閉しない。図柄も置かない。狭い幅で一覧を一つだけ見せるときなど、同じ見出しを保って開閉だけを止めるときに使う |
+
+| 図柄の位置（disclosure） | 使う場面 |
+|---|---|
+| End（既定） | 単独の項目、Accordion の項目 |
+| Start | 見出しの末尾に検索や操作が並び、開閉と取り違えやすい一覧 |
 
 ## 設計根拠
 
-図柄は右端に置き、閉じて右・開いて下を示す（選定案は左端で、右端へ変更した）。
+図柄は、閉じて右・開いて下を示す。
+位置は右端を既定とし、見出しの末尾に操作を並べる一覧だけ左端を選ぶ。
 
 ## 適用条件・保証
 
@@ -50,6 +57,8 @@ Variant は Primary だけとする。
 Variations は縦軸を開閉（OFF・ON）、横軸を Default・Hover・Pressed・Disabled とする。
 
 ## 履歴
+
+図柄の位置（disclosure）と、開閉しない範囲（None）を加えた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/split-and-density.md)）。
 
 第2版（候補）　責務を再配置し、Container と Divider で組み直して図柄を右端へ移し、開閉の範囲（Header・Icon）と見出しの操作を追加した。
 分類を Layout から Collections へ移した。

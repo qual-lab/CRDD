@@ -11407,6 +11407,42 @@
       "mandatoryByDefault": true
     },
     {
+      "id": "design-system-builder:unit:color",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/color.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "color"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "mix_share_raised_only_until_contrast_and_shortage_explained"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:series",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/series.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "series"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "series_colors_stable_by_id_and_distinct_on_any_key_and_surface"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
       "id": "design-system-builder:unit:sizes",
       "owner": "design-system-builder",
       "path": "40_Develop/design-system-builder/tests/unit/sizes.contract.test.ts",
@@ -12398,6 +12434,53 @@
       "humanInput": false,
       "postconditions": [
         "selectable_dates_and_times_notified_once_without_correction"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:system:ui-charts",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/system/charts.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "charts"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "stacked_bar_keeps_value_positions_and_every_nonzero_series",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:system:ui-split",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/system/split.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "split"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "every_split_screen_switches_sides_in_one_place_and_keeps_ratio_focus_and_input",
+        "list_rows_follow_actual_list_width",
+        "refresh_result_shown_once_in_visible_area",
+        "focus_not_left_in_hidden_side",
+        "narrow_refresh_result_readable",
+        "narrow_return_to_table_keeps_wide_view",
+        "long_path_keeps_nearest_folder_and_file_name",
+        "separate_tab_opens_same_screen_with_selected_target",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
       ],
       "mandatoryByDefault": true
     },

@@ -40,7 +40,7 @@ export default {
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
    // 現在地は背景を塗らず、文字の色と下線で示す。現在地でない項目は弱い文字色。Hover の変化はない。
    attr("Background","Fill","Value.None"),
-   attr("Text","Fill",{"Default":solid("Base.Structural.Muted.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")}),
+   attr("Text","Fill",{"Default":solid("Base.Structural.Secondary.Color"),"Selected":solid("Base.Interactive.OnSelected.Color")}),
    attr("Container","PaddingInline","Base.Structural.Cell.PaddingInline"),
    attr("Container","PaddingBlock","Base.Structural.Cell.PaddingBlock"),
    attr("Container","MinHeight","Value.38px"),

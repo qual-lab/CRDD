@@ -133,7 +133,7 @@ const points = [
  *  - Direction は子を並べる向き。Horizontal は横（文字の進む向き）、Vertical は縦。
  *  - Align は並びと交わる軸、Justify は並びの軸の揃え。Direction を変えると、どちらの軸を指すかも変わる。SpaceBetween は両端に寄せ、間を等しく空ける。
  *  - Scroll は動かせる方向（溢れたときだけ動く）、Scrollbar はバーの見せ方。Hidden はバーを描かないだけで、スクロールは止めない。
- *  - Placement は帯の中の領域の置き方。Inline は同じ行に並べ、Below は他の領域の後の行を幅いっぱいに使う。
+ *  - Placement は帯の中の領域の置き方。Inline は同じ行に並べ、Below は他の領域の後の行を幅いっぱいに使う。End は行の末尾へ寄せ、次の行へ折り返しても末尾にそろえる。
  *  - Flow は領域そのものの置かれ方。Block は一行を占め、Inline は文の流れの中に置く。Text は、中身を並べずに文の流れのまま置く。InlineText は、文の流れの中に、中身も文の流れのまま置く。Overflow の Clip は、領域からはみ出した中身を描かない。
  *  - TextAlign は中の文字の揃え、Numeric の Tabular は数字の幅をそろえる。Fit は画像の収め方。
  *  - Corners は、丸める角。Start・End は、文字の進む向きの始まり・終わりの側だけを丸める。
@@ -212,7 +212,7 @@ export const properties = {
   Wrap: { type: "boolean", input: "Flag" },
   Scroll: { ...keyword, choices: ["None", "Vertical", "Horizontal", "Both"] },
   Scrollbar: { ...keyword, choices: ["Auto", "Always", "Hidden"] },
-  Placement: { ...keyword, choices: ["Inline", "Below"] },
+  Placement: { ...keyword, choices: ["Inline", "Below", "End"] },
   ItemWidth: { ...length, input: "Size" },
   WidthBasis: { ...length, input: "Size" },
   Flow: { ...keyword, choices: ["Block", "Inline", "Text", "InlineText"] },

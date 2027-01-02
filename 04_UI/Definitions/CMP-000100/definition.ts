@@ -17,7 +17,7 @@ export default {
    attr('Plane','Material','Base.Structural.Floating.Material'),
    attr('Plane','Shadow','Base.Structural.Floating.Shadow'),
    attr('Background','Fill',solid('Base.Structural.Floating.Color')),
-   attr('Text','Fill',solid('Base.Structural.Strong.Color')),
+   attr('Text','Fill',solid('Base.Structural.Foreground.Color')),
    attr('Border','Fill',solid('Base.Structural.Outline.Color')),
    attr('Border','Width','Base.Structural.Divider.Width'),
    attr('Border','Style','Value.Solid'),
@@ -26,7 +26,8 @@ export default {
    attr('Container','PaddingInline','Base.Structural.Panel.PaddingInline'),
    attr('Container','PaddingBlock','Value.8px'),
    attr('Container','Gap','Value.12px'),
-   attr('Mark','Fill',{Success:solid('Base.Functional.Success.Color'),Warning:solid('Base.Functional.Warning.Color'),Error:solid('Base.Functional.Error.Color'),Accent:solid('Base.Accent.Default.Color')},{graphic:true})
+   attr('Close','Fill',solid('Base.Structural.Secondary.Color'),{graphic:true}),
+   attr('Mark','Fill',{Success:solid('Base.Functional.SuccessMark.Color'),Warning:solid('Base.Functional.WarningMark.Color'),Error:solid('Base.Functional.ErrorMark.Color'),Accent:solid('Base.Accent.Default.Color')},{graphic:true})
   ]}
  },
  composition:{part:'Container',of:'@Region',props:{role:'Group'},appearance:{Direction:'Horizontal',Align:'Center'},children:[

@@ -7,6 +7,8 @@
  * @boundary 仮の値は試験の中だけで使い、定義のファイルは変えない
  */
 import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { must } from "../../../../design-system-builder/src/contracts/must.ts";
 import {
@@ -20,6 +22,7 @@ import {
   rolesWith,
   theme,
 } from "../../../../design-system-builder/tests/support/theme.ts";
+const root = join(import.meta.dirname, "../../../../..");
 const { compile } = await load("renderers/web/compiler");
 const base = compile(),
   themes = Object.keys(base.semantic.crdd),
@@ -89,14 +92,6 @@ const syntax = ["CodeViewer.Primary.Syntax", "CodeViewer.Line.Syntax"],
     "BarChart.Primary.Series",
     "LineChart.Primary.Series",
     "LegendItem.Square.Marker",
-  ],
-  running = [
-    "ExecutionMonitor.Primary.Running",
-    "ExecutionMonitor.Primary.RunState",
-  ],
-  waiting = [
-    "ExecutionMonitor.Primary.Waiting",
-    "ExecutionMonitor.Primary.WaitState",
   ];
 const cases: readonly [string, readonly string[], readonly string[]][] = [
   [
@@ -109,13 +104,31 @@ const cases: readonly [string, readonly string[], readonly string[]][] = [
     ["Base.Functional.Danger.Color", "Button.Danger"],
   ],
   [
-    "Structural.Muted.Color",
-    ["Text.BodyMedium.Tone.Fill.Muted", "FormField.Primary.Description.Fill"],
+    "Structural.Secondary.Color",
     [
+      "Text.BodyMedium.Tone.Fill.Secondary",
+      "FormField.Primary.Description.Fill",
       "Base.Interactive.Disabled.Color",
-      "Base.Data.Secondary.Color",
-      "Button.Primary.Text",
     ],
+    [
+      "Base.Structural.Foreground.Color",
+      "Base.Structural.Muted.Color",
+      "Button.Secondary.Text",
+    ],
+  ],
+  [
+    "Structural.Muted.Color",
+    ["Text.BodyMedium.Tone.Fill.Muted", "Identifier.Primary.Text.Fill"],
+    [
+      "Base.Structural.Secondary.Color",
+      "Base.Structural.Subtle.Color",
+      "Base.Interactive.Disabled.Color",
+    ],
+  ],
+  [
+    "Structural.Subtle.Color",
+    ["ListItem.Base.Chevron.Fill"],
+    ["Base.Structural.Muted.Color", "Base.Interactive.Disabled.Color"],
   ],
   [
     "Accent.Default.Color",
@@ -134,17 +147,17 @@ const cases: readonly [string, readonly string[], readonly string[]][] = [
   ],
   [
     "Functional.Success.Color",
-    ["Badge.Dot.Mark.Fill.Success"],
-    [...running, "Base.Change.Added.Color"],
+    ["Badge.Dot.Text.Fill.Success", "ExecutionMonitor.Primary.RunState.Fill"],
+    ["Base.Change.Added.Color"],
   ],
   [
     "Functional.Warning.Color",
     [
-      "Badge.Dot.Mark.Fill.Warning",
+      "Badge.Dot.Text.Fill.Warning",
       "ChangedFileItem.Primary.Status.Fill.Conflicted",
+      "ExecutionMonitor.Primary.WaitState.Fill",
     ],
     [
-      ...waiting,
       "ChangedFileItem.Primary.Status.Fill.Modified",
       "Timeline.Primary.TodayLine",
     ],
@@ -177,6 +190,67 @@ const cases: readonly [string, readonly string[], readonly string[]][] = [
 for (const [id, together, apart] of cases)
   test(`${id} を変えると、意味を共有する属性だけが変わる`, () =>
     check(all(id), [`Base.${id}`, ...together], apart));
+// 付随の色は、読み取りと操作に必要な所には使わない。使う部位が増えたら、ここで気付けるようにする。
+test("付随の情報と飾りの色は、決めた部位だけが使う", () => {
+  const used = (id: string) =>
+    [
+      ...new Set(
+        [...all(id).keys()]
+          .filter((k) => !k.startsWith("Base."))
+          .map((k) => k.split(".Fill")[0]),
+      ),
+    ].sort();
+  // Text の Tone は、置く側が選んだときだけ使う。選んだ所は下で確かめる。
+  assert.deepEqual(
+    used("Structural.Muted.Color").filter((x) => !/^Text\.\w+\.Tone$/.test(x)),
+    ["Identifier.Primary.Text"],
+  );
+  assert.deepEqual(used("Structural.Subtle.Color"), [
+    "Breadcrumb.Primary.Separator",
+    "ListItem.Base.Chevron",
+  ]);
+  // 画面が選ぶのは、名前に添えた参照用の ID だけ。
+  const folder = join(root, "04_UI/Definitions"),
+    placed = readdirSync(folder)
+      .filter((d) => existsSync(join(folder, d, "definition.ts")))
+      .flatMap((d) =>
+        [
+          ...readFileSync(join(folder, d, "definition.ts"), "utf8").matchAll(
+            /([^,(){}]*\([^()]*\)),\{[^{}]*tone:'Muted'/g,
+          ),
+        ].map((m) => [d, m[1]] as const),
+      );
+  assert.ok(placed.length > 0);
+  // 別の書き方で選ぶと上では読めないため、値の出てくる数とも合わせる。型を宣言する Text 自身は除く。
+  const written = readdirSync(folder)
+    .filter(
+      (d) => d !== "CMP-000034" && existsSync(join(folder, d, "definition.ts")),
+    )
+    .flatMap(
+      (d) =>
+        readFileSync(join(folder, d, "definition.ts"), "utf8").match(
+          /["']Muted["']/g,
+        ) ?? [],
+    );
+  assert.equal(placed.length, written.length);
+  // コミットのハッシュは照合に使うため、付随の色にしない。
+  assert.ok(!placed.some(([d]) => d === "SCR-000039"));
+  assert.match(
+    readFileSync(join(folder, "UDC-000003", "definition.ts"), "utf8"),
+    /Identifier\.Primary',props:\{value:bind\('id'\),essential:true\}/,
+  );
+  for (const [d, value] of placed)
+    assert.match(String(value), /^bind\('\w+\.id'\)$/, d);
+  // 付随の番号として置くのは、名前に添える所だけ。検索と照合に使う番号は essential で示す。
+  const aside = readdirSync(folder).filter(
+    (d) =>
+      existsSync(join(folder, d, "definition.ts")) &&
+      /of:'Identifier\.Primary',props:\{(?![^{}]*essential:true)/.test(
+        readFileSync(join(folder, d, "definition.ts"), "utf8"),
+      ),
+  );
+  assert.deepEqual(aside.sort(), ["SCR-000024", "UDC-000001", "UDC-000004"]);
+});
 test("寸法の Token を変えても、別の意味の余白と太さは変わらない", () => {
   check(
     wide({ "Interactive.Focus.Width": px(37) }),
@@ -231,7 +305,7 @@ test("テーマを足すとき、必要な色がなければ、テーマと名�
   for (const id of [
     "Syntax.Primary.Color",
     "Data.Primary.Color",
-    "Interactive.Disabled.Color",
+    "Structural.Secondary.Color",
     "Functional.Danger.Color",
   ])
     assert.throws(

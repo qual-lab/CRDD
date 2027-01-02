@@ -15,7 +15,7 @@ export default {
  },
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr("Mark","Fill",{"Accent":solid("Base.Accent.Default.Color"),"Warning":solid("Base.Functional.Warning.Color"),"Error":solid("Base.Functional.Error.Color")},{role:"Surface"}),
+   attr("Mark","Fill",{"Accent":solid("Base.Accent.Default.Color"),"Warning":solid("Base.Functional.WarningMark.Color"),"Error":solid("Base.Functional.ErrorMark.Color")},{role:"Surface"}),
    attr("Mark","Width",indicatorMark),
    attr("Mark","Height",indicatorMark),
    attr("Mark","Radius","Value.4px"),

@@ -34,6 +34,8 @@ export default {
    attr("Container","Gap","Base.Interactive.Control.Gap"),
    attr("Container","Height","Base.Interactive.Control.Height"),
    attr("Container","WidthMode","Value.Fill"),
+   // 記入例は、入力した値と読み分けられる補足の色で示す。
+   attr("Hint","Fill",solid("Base.Structural.Secondary.Color"),{role:"Text"}),
    // 折り返す並びで、次の行へ回るかを決める目安の幅。
    attr("Container","WidthBasis","Value.145px"),
    attr("Plane","Opacity",{"Default":"Value.1","Disabled":"Base.Interactive.Disabled.Opacity"}),
@@ -41,7 +43,8 @@ export default {
    attr("FocusRing","Width","Base.Interactive.Focus.Width")
   ]},
   Search:{extends:{from:'Primary',parts:['Container','Text','@Frame.Base'],reason:'枠と文字の属性は Primary と同じ'},tokens:[
-   attr("SearchIcon","Fill",solid("Base.Structural.Muted.Color"),{graphic:true})
+   attr("SearchIcon","Fill",solid("Base.Structural.Secondary.Color"),{graphic:true}),
+   attr("Clear","Fill",solid("Base.Structural.Secondary.Color"),{graphic:true})
   ]},
   Primary:{extends:[{from:'Frame.Base',reason:'部品の枠に共通の属性'},{from:'Text.BodyMedium',parts:['Text'],reason:'入力の文字の書式は、本文の標準に従う'}]}
  },

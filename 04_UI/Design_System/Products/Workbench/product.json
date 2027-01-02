@@ -1266,6 +1266,33 @@
         "Compact"
        ],
        "reason": "部品の枠に共通の属性"
+      },
+      {
+       "of": "Frame.Base",
+       "part": "Icon",
+       "uses": [
+        "Base"
+       ],
+       "variants": [
+        "Icon"
+       ],
+       "reason": "部品の枠に共通の属性"
+      }
+     ]
+    },
+    {
+     "id": "Icon",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Icon.Small",
+       "part": "Glyph",
+       "uses": [
+        "Small"
+       ],
+       "when": "option.icon がある",
+       "parent": "Option",
+       "slot": "children"
       }
      ]
     },
@@ -1279,7 +1306,7 @@
        "uses": [
         "BodyMedium"
        ],
-       "when": "「value が option.id」でない",
+       "when": "「option.icon がある」でない かつ 「value が option.id」でない",
        "parent": "Option",
        "slot": "children"
       },
@@ -1289,8 +1316,24 @@
        "uses": [
         "BodyMedium"
        ],
-       "when": "value が option.id",
+       "when": "「option.icon がある」でない かつ value が option.id",
        "parent": "Option",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Tooltip",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Tooltip.Primary",
+       "part": "Tooltip",
+       "uses": [
+        "Primary"
+       ],
+       "each": "option",
+       "parent": "Container",
        "slot": "children"
       }
      ]
@@ -1309,14 +1352,29 @@
      }
     },
     {
-     "id": "Option",
-     "kind": "built",
-     "part": "Option",
+     "id": "Tooltip",
+     "kind": "part",
+     "part": "Tooltip",
      "depth": 1,
      "parent": "Container",
      "slot": "children",
-     "of": "@Region",
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
      "each": "option",
+     "connects": {
+      "label": "option.label",
+      "show": "option.icon がある"
+     }
+    },
+    {
+     "id": "Option",
+     "kind": "built",
+     "part": "Option",
+     "depth": 2,
+     "parent": "Tooltip",
+     "slot": "children",
+     "of": "@Region",
      "connects": {
       "role": "\"Label\""
      }
@@ -1325,12 +1383,13 @@
      "id": "Choice",
      "kind": "built",
      "part": "Choice",
-     "depth": 2,
+     "depth": 3,
      "parent": "Option",
      "slot": "children",
      "of": "@Input",
      "connects": {
       "role": "\"Radio\"",
+      "label": "option.icon がある なら option.label、ほかは なし",
       "value": "option.id",
       "checked": "value が option.id",
       "disabled": "disabled または option.disabled",
@@ -1338,16 +1397,31 @@
      }
     },
     {
+     "id": "Glyph",
+     "kind": "part",
+     "part": "Glyph",
+     "depth": 3,
+     "parent": "Option",
+     "slot": "children",
+     "of": "Icon.Small",
+     "owner": "Icon",
+     "variant": "Small",
+     "when": "option.icon がある",
+     "connects": {
+      "icon": "option.icon"
+     }
+    },
+    {
      "id": "Label",
      "kind": "part",
      "part": "Label",
-     "depth": 2,
+     "depth": 3,
      "parent": "Option",
      "slot": "children",
      "of": "Text.BodyMedium",
      "owner": "Text",
      "variant": "BodyMedium",
-     "when": "「value が option.id」でない",
+     "when": "「option.icon がある」でない かつ 「value が option.id」でない",
      "connects": {
       "lines": "\"Keep\""
      }
@@ -1356,13 +1430,13 @@
      "id": "CurrentLabel",
      "kind": "part",
      "part": "CurrentLabel",
-     "depth": 2,
+     "depth": 3,
      "parent": "Option",
      "slot": "children",
      "of": "Text.BodyMedium",
      "owner": "Text",
      "variant": "BodyMedium",
-     "when": "value が option.id",
+     "when": "「option.icon がある」でない かつ value が option.id",
      "connects": {
       "lines": "\"Keep\""
      }
@@ -1372,7 +1446,8 @@
     "appearance": {
      "variants": [
       "Primary",
-      "Compact"
+      "Compact",
+      "Icon"
      ]
     },
     "properties": {
@@ -1598,7 +1673,7 @@
      "variant": "BodySmall",
      "when": "description がある",
      "connects": {
-      "tone": "\"Muted\""
+      "tone": "\"Secondary\""
      }
     },
     {
@@ -2001,7 +2076,7 @@
      "variant": "BodySmall",
      "when": "description がある",
      "connects": {
-      "tone": "\"Muted\""
+      "tone": "\"Secondary\""
      }
     },
     {
@@ -2229,7 +2304,7 @@
      "variant": "BodySmall",
      "when": "description がある",
      "connects": {
-      "tone": "\"Muted\""
+      "tone": "\"Secondary\""
      }
     }
    ],
@@ -2561,17 +2636,19 @@
        "uses": [
         "Small"
        ],
-       "id": "ToggleIcon",
-       "parent": "Toggle",
+       "id": "TriggerIcon",
+       "parent": "Trigger",
        "slot": "children"
       },
       {
        "of": "Icon.Small",
-       "part": "Icon",
+       "part": "Glyph",
        "uses": [
         "Small"
        ],
-       "id": "Glyph",
+       "variants": [
+        "Item"
+       ],
        "when": "variant が \"Item\" かつ 「variant が \"Item\" かつ label がある かつ onToggle がある」でない",
        "parent": "Container",
        "slot": "children"
@@ -2610,7 +2687,7 @@
       },
       {
        "of": "IconButton.Primary",
-       "part": "Toggle",
+       "part": "Trigger",
        "uses": [
         "Primary"
        ],
@@ -2698,9 +2775,9 @@
      }
     },
     {
-     "id": "Toggle",
+     "id": "Trigger",
      "kind": "part",
-     "part": "Toggle",
+     "part": "Trigger",
      "depth": 1,
      "parent": "Container",
      "slot": "children",
@@ -2716,11 +2793,11 @@
      }
     },
     {
-     "id": "ToggleIcon",
+     "id": "TriggerIcon",
      "kind": "part",
      "part": "Icon",
      "depth": 2,
-     "parent": "Toggle",
+     "parent": "Trigger",
      "slot": "children",
      "of": "Icon.Small",
      "owner": "Icon",
@@ -2732,7 +2809,7 @@
     {
      "id": "Glyph",
      "kind": "part",
-     "part": "Icon",
+     "part": "Glyph",
      "depth": 1,
      "parent": "Container",
      "slot": "children",
@@ -3582,21 +3659,21 @@
      "places": [
       {
        "of": "Icon.Small",
-       "part": "OpenIcon",
+       "part": "TriggerIcon",
        "uses": [
         "Small"
        ],
-       "parent": "Open",
+       "parent": "Trigger",
        "slot": "children"
       },
       {
        "of": "Icon.Small",
-       "part": "OpenIcon",
+       "part": "TriggerIcon",
        "uses": [
         "Small"
        ],
-       "id": "OpenIconDialog",
-       "parent": "OpenDialog",
+       "id": "TriggerIconDialog",
+       "parent": "TriggerDialog",
        "slot": "children"
       }
      ]
@@ -3607,7 +3684,7 @@
      "places": [
       {
        "of": "IconButton.Primary",
-       "part": "Open",
+       "part": "Trigger",
        "uses": [
         "Primary"
        ],
@@ -3616,11 +3693,11 @@
       },
       {
        "of": "IconButton.Primary",
-       "part": "Open",
+       "part": "Trigger",
        "uses": [
         "Primary"
        ],
-       "id": "OpenDialog",
+       "id": "TriggerDialog",
        "when": "「readOnly」でない かつ narrow かつ 「pinned」でない",
        "parent": "Container",
        "slot": "children"
@@ -3902,9 +3979,9 @@
      }
     },
     {
-     "id": "Open",
+     "id": "Trigger",
      "kind": "part",
-     "part": "Open",
+     "part": "Trigger",
      "depth": 3,
      "parent": "Popover",
      "slot": "trigger",
@@ -3919,11 +3996,11 @@
      }
     },
     {
-     "id": "OpenIcon",
+     "id": "TriggerIcon",
      "kind": "part",
-     "part": "OpenIcon",
+     "part": "TriggerIcon",
      "depth": 4,
-     "parent": "Open",
+     "parent": "Trigger",
      "slot": "children",
      "of": "Icon.Small",
      "owner": "Icon",
@@ -4031,7 +4108,7 @@
      "variant": "BodySmall",
      "when": "「variant が \"Date\"」でない かつ limit がある",
      "connects": {
-      "tone": "\"Muted\""
+      "tone": "\"Secondary\""
      }
     },
     {
@@ -4091,9 +4168,9 @@
      }
     },
     {
-     "id": "OpenDialog",
+     "id": "TriggerDialog",
      "kind": "part",
-     "part": "Open",
+     "part": "Trigger",
      "depth": 2,
      "parent": "Container",
      "slot": "children",
@@ -4109,11 +4186,11 @@
      }
     },
     {
-     "id": "OpenIconDialog",
+     "id": "TriggerIconDialog",
      "kind": "part",
-     "part": "OpenIcon",
+     "part": "TriggerIcon",
      "depth": 3,
-     "parent": "OpenDialog",
+     "parent": "TriggerDialog",
      "slot": "children",
      "of": "Icon.Small",
      "owner": "Icon",
@@ -4237,7 +4314,7 @@
      "variant": "BodySmall",
      "when": "「variant が \"Date\"」でない かつ limit がある",
      "connects": {
-      "tone": "\"Muted\""
+      "tone": "\"Secondary\""
      }
     },
     {
@@ -5550,7 +5627,7 @@
      "owner": "Text",
      "variant": "BodySmall",
      "connects": {
-      "tone": "\"Muted\""
+      "tone": "\"Secondary\""
      }
     },
     {
@@ -5685,7 +5762,7 @@
      "owner": "Text",
      "variant": "BodySmall",
      "connects": {
-      "tone": "\"Muted\""
+      "tone": "\"Secondary\""
      }
     },
     {
@@ -7543,6 +7620,78 @@
    }
   },
   {
+   "id": "SplitSwitcher",
+   "parent": "components",
+   "name": "Split Switcher",
+   "path": "Components/SplitSwitcher/split_switcher.html",
+   "owner": "CMP-000103",
+   "category": "Layout",
+   "lead": "左右に並べた二つの領域の見せ方を、左だけ・両方・右だけから選びます。",
+   "relations": [
+    {
+     "id": "SegmentedControl",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "SegmentedControl.Icon",
+       "part": "Choices",
+       "uses": [
+        "Icon"
+       ]
+      }
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "id": "Choices",
+     "kind": "part",
+     "part": "Choices",
+     "depth": 0,
+     "of": "SegmentedControl.Icon",
+     "owner": "SegmentedControl",
+     "variant": "Icon",
+     "connects": {
+      "label": "文言 Standard.Layout.ShownRegion",
+      "value": "value",
+      "onChange": "choose",
+      "options": "[{id: \"First\"、label: 文言 Standard.Layout.OnlyRegion（name: first）、icon: \"split-first\"}、{id: \"Both\"、label: 文言 Standard.Layout.SideBySide、icon: \"split\"}、{id: \"Second\"、label: 文言 Standard.Layout.OnlyRegion（name: second）、icon: \"split-second\"}]"
+     }
+    }
+   ],
+   "contract": {
+    "appearance": {
+     "variants": [
+      "Primary"
+     ]
+    },
+    "properties": {
+     "first": {
+      "type": "text",
+      "note": "左の領域の名前"
+     },
+     "second": {
+      "type": "text",
+      "note": "右の領域の名前"
+     },
+     "value": {
+      "type": "SplitShown",
+      "note": "いまの見せ方"
+     }
+    },
+    "events": {
+     "onChange": {
+      "type": "event",
+      "args": [
+       "SplitShown"
+      ],
+      "note": "見せ方を選んだ"
+     }
+    },
+    "methods": {}
+   }
+  },
+  {
    "id": "AccordionItem",
    "parent": "components",
    "name": "Accordion Item",
@@ -7572,6 +7721,26 @@
      "id": "ExpansionControl",
      "kind": "compose",
      "places": [
+      {
+       "of": "ExpansionControl.Item",
+       "part": "Disclosure",
+       "uses": [
+        "Item"
+       ],
+       "id": "StartDisclosure",
+       "parent": "StartIcon",
+       "slot": "children"
+      },
+      {
+       "of": "ExpansionControl.Item",
+       "part": "Disclosure",
+       "uses": [
+        "Item"
+       ],
+       "id": "StartToggle",
+       "parent": "StartIconTrigger",
+       "slot": "children"
+      },
       {
        "of": "ExpansionControl.Item",
        "part": "Disclosure",
@@ -7632,6 +7801,67 @@
      "variant": "Base",
      "connects": {
       "memoryId": "memoryId"
+     }
+    },
+    {
+     "id": "StartIcon",
+     "kind": "built",
+     "part": "Icon",
+     "depth": 2,
+     "parent": "Region",
+     "slot": "header",
+     "of": "@Region",
+     "when": "trigger が \"Header\" かつ disclosure が \"Start\"",
+     "connects": {
+      "role": "\"Hit\"",
+      "decorative": "true",
+      "disabled": "disabled",
+      "onPress": "toggle"
+     }
+    },
+    {
+     "id": "StartDisclosure",
+     "kind": "part",
+     "part": "Disclosure",
+     "depth": 3,
+     "parent": "StartIcon",
+     "slot": "children",
+     "of": "ExpansionControl.Item",
+     "owner": "ExpansionControl",
+     "variant": "Item",
+     "connects": {
+      "expanded": "opened"
+     }
+    },
+    {
+     "id": "StartIconTrigger",
+     "kind": "built",
+     "part": "Icon",
+     "depth": 2,
+     "parent": "Region",
+     "slot": "header",
+     "of": "@Region",
+     "when": "trigger が \"Icon\" かつ disclosure が \"Start\"",
+     "connects": {
+      "role": "\"Target\"",
+      "controls": "\"Body\""
+     }
+    },
+    {
+     "id": "StartToggle",
+     "kind": "part",
+     "part": "Disclosure",
+     "depth": 3,
+     "parent": "StartIconTrigger",
+     "slot": "children",
+     "of": "ExpansionControl.Item",
+     "owner": "ExpansionControl",
+     "variant": "Item",
+     "connects": {
+      "expanded": "opened",
+      "label": "opened なら 文言 Standard.Action.Close、ほかは 文言 Standard.Action.Open",
+      "disabled": "disabled",
+      "onToggle": "toggle"
      }
     },
     {
@@ -7707,7 +7937,7 @@
      "parent": "Region",
      "slot": "header",
      "of": "@Region",
-     "when": "trigger が \"Icon\"",
+     "when": "trigger が \"Icon\" または trigger が \"None\"",
      "connects": {
       "role": "\"Group\"",
       "disabled": "disabled"
@@ -7766,7 +7996,7 @@
      "parent": "Region",
      "slot": "header",
      "of": "@Region",
-     "when": "trigger が \"Header\"",
+     "when": "trigger が \"Header\" かつ disclosure が \"End\"",
      "connects": {
       "role": "\"Hit\"",
       "decorative": "true",
@@ -7796,7 +8026,7 @@
      "parent": "Region",
      "slot": "header",
      "of": "@Region",
-     "when": "trigger が \"Icon\"",
+     "when": "trigger が \"Icon\" かつ disclosure が \"End\"",
      "connects": {
       "role": "\"Target\"",
       "controls": "\"Body\""
@@ -7861,7 +8091,12 @@
      "trigger": {
       "type": "AccordionTrigger",
       "default": "Header",
-      "note": "開閉を受け付ける場所。Header は見出しの名前の範囲全体、Icon は右端の図柄だけ"
+      "note": "開閉を受け付ける場所。Header は見出しの名前の範囲全体、Icon は図柄だけ。None は受け付けず、見出しだけを示す"
+     },
+     "disclosure": {
+      "type": "AccordionDisclosure",
+      "default": "End",
+      "note": "開閉の図柄の位置。Start は名前の前に置き、見出しに操作を並べても、開閉の位置を動かさない"
      },
      "disabled": {
       "type": "boolean?",
@@ -7888,7 +8123,7 @@
     },
     "methods": {
      "focus": {
-      "note": "開閉の操作へ焦点を移す"
+      "note": "開閉の操作へ焦点を移す。受け付けないときは、本文へ移す"
      }
     }
    }
@@ -8236,7 +8471,20 @@
      "parent": "Choice",
      "slot": "children",
      "of": "@Region",
-     "when": "chosen かつ 「variant が \"Compact\"」でない",
+     "when": "chosen",
+     "connects": {
+      "decorative": "true"
+     }
+    },
+    {
+     "id": "Divider",
+     "kind": "built",
+     "part": "Divider",
+     "depth": 1,
+     "parent": "Choice",
+     "slot": "children",
+     "of": "@Region",
+     "when": "divided",
      "connects": {
       "decorative": "true"
      }
@@ -8414,6 +8662,19 @@
       "role": "\"Group\"",
       "label": "label",
       "disabled": "disabled"
+     }
+    },
+    {
+     "id": "DividerPlain",
+     "kind": "built",
+     "part": "Divider",
+     "depth": 1,
+     "parent": "Container",
+     "slot": "children",
+     "of": "@Region",
+     "when": "divided",
+     "connects": {
+      "decorative": "true"
      }
     },
     {
@@ -8624,6 +8885,10 @@
        "Standard",
        "Tight"
       ]
+     },
+     "divided": {
+      "type": "boolean?",
+      "note": "行の下端に、次の行との控えめな区切り線を引く。行の高さは変えない。詰めた行が続き、読む行を追いにくい一覧で使う"
      },
      "children": {
       "type": "slot?"
@@ -12787,6 +13052,11 @@
      "copyValue": {
       "type": "text?",
       "note": "コピーする値。省くと、表示の値"
+     },
+     "essential": {
+      "type": "boolean",
+      "default": false,
+      "note": "名前の代わりに示す ID や、読んで照合する値。添えるだけの ID より読みやすい色で示す"
      }
     },
     "events": {},
@@ -14386,7 +14656,7 @@
      },
      "tone": {
       "type": "TextTone?",
-      "note": "単独で置く文字の意味の色。省くと置いた場所の色。部品の中の文字の色は、その部品が持つ"
+      "note": "単独で置く文字の、情報としての強さと意味の色。大きさ・太さとは別に決める。Strong は最初に認識してほしいもの、Secondary は主情報の説明、Muted は必要なときだけ参照する付随情報。省くと置いた場所の色。部品の中の文字の色は、その部品が持つ"
      },
      "lines": {
       "type": "text?",
@@ -15481,6 +15751,16 @@
      "of": "@Region"
     },
     {
+     "id": "Rest",
+     "kind": "built",
+     "part": "Rest",
+     "depth": 5,
+     "parent": "Band",
+     "slot": "children",
+     "of": "@Region",
+     "when": "row.rest がある"
+    },
+    {
      "id": "Ink",
      "kind": "built",
      "part": "Ink",
@@ -15489,6 +15769,15 @@
      "slot": "children",
      "of": "@Region",
      "each": "bar"
+    },
+    {
+     "id": "Paint",
+     "kind": "built",
+     "part": "Paint",
+     "depth": 6,
+     "parent": "Ink",
+     "slot": "children",
+     "of": "@Region"
     },
     {
      "id": "DataSpot",
@@ -18003,15 +18292,6 @@
      }
     },
     {
-     "id": "Spacer",
-     "kind": "built",
-     "part": "Spacer",
-     "depth": 1,
-     "parent": "Header",
-     "slot": "children",
-     "of": "@Region"
-    },
-    {
      "id": "Actions",
      "kind": "built",
      "part": "Actions",
@@ -18019,6 +18299,7 @@
      "parent": "Header",
      "slot": "children",
      "of": "@Region",
+     "when": "actions がある",
      "connects": {
       "keepClear": "true"
      }
@@ -23716,6 +23997,73 @@
       },
       {
        "of": "Text.BodySmall",
+       "part": "Folder",
+       "uses": [
+        "BodySmall"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "id": "FolderHead",
+       "when": "place.head がある",
+       "parent": "Path",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodySmall",
+       "part": "Folder",
+       "uses": [
+        "BodySmall"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "id": "FolderRest",
+       "when": "place.rest がある",
+       "parent": "Path",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodySmall",
+       "part": "Folder",
+       "uses": [
+        "BodySmall"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "when": "「variant が \"Compact\"」でない",
+       "parent": "Root",
+       "slot": "supporting"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "FileName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "id": "FileNameLine",
+       "parent": "Path",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "FileName",
+       "uses": [
+        "BodyMedium"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "when": "「variant が \"Compact\"」でない",
+       "parent": "Root",
+       "slot": "title"
+      },
+      {
+       "of": "Text.BodySmall",
        "part": "Increase",
        "uses": [
         "BodySmall"
@@ -23746,6 +24094,19 @@
        ],
        "parent": "Root",
        "slot": "leading"
+      },
+      {
+       "of": "Tooltip.Primary",
+       "part": "PathTip",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "when": "variant が \"Compact\"",
+       "parent": "Root",
+       "slot": "children"
       }
      ]
     },
@@ -23774,6 +24135,7 @@
      "variant": "Primary",
      "connects": {
       "lineSpacing": "\"Tight\"",
+      "divided": "variant が \"Compact\"",
       "selected": "selected",
       "onSelect": "onSelect",
       "disabled": "disabled"
@@ -23830,6 +24192,76 @@
      }
     },
     {
+     "id": "PathTip",
+     "kind": "part",
+     "part": "PathTip",
+     "depth": 1,
+     "parent": "Root",
+     "slot": "children",
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
+     "when": "variant が \"Compact\"",
+     "connects": {
+      "label": "path"
+     }
+    },
+    {
+     "id": "Path",
+     "kind": "built",
+     "part": "Path",
+     "depth": 2,
+     "parent": "PathTip",
+     "slot": "children",
+     "of": "@Region"
+    },
+    {
+     "id": "FolderHead",
+     "kind": "part",
+     "part": "Folder",
+     "depth": 3,
+     "parent": "Path",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall",
+     "when": "place.head がある",
+     "connects": {
+      "tone": "\"Secondary\"",
+      "lines": "\"One\""
+     }
+    },
+    {
+     "id": "FolderRest",
+     "kind": "part",
+     "part": "Folder",
+     "depth": 3,
+     "parent": "Path",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall",
+     "when": "place.rest がある",
+     "connects": {
+      "tone": "\"Secondary\"",
+      "lines": "\"OneEnd\""
+     }
+    },
+    {
+     "id": "FileNameLine",
+     "kind": "part",
+     "part": "FileName",
+     "depth": 3,
+     "parent": "Path",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "connects": {
+      "lines": "\"One\""
+     }
+    },
+    {
      "id": "FileName",
      "kind": "built",
      "part": "FileName",
@@ -23837,6 +24269,7 @@
      "parent": "Root",
      "slot": "title",
      "of": "@Text",
+     "when": "「variant が \"Compact\"」でない",
      "connects": {
       "lines": "\"One\""
      }
@@ -23849,6 +24282,7 @@
      "parent": "Root",
      "slot": "supporting",
      "of": "@Text",
+     "when": "「variant が \"Compact\"」でない",
      "connects": {
       "lines": "\"OneEnd\""
      }
@@ -23889,7 +24323,8 @@
    "contract": {
     "appearance": {
      "variants": [
-      "Primary"
+      "Primary",
+      "Compact"
      ]
     },
     "properties": {
@@ -23950,6 +24385,104 @@
         "Primary"
        ],
        "reason": "外枠は部位 Row が引き受ける"
+      },
+      {
+       "of": "ListItem.Primary",
+       "part": "Compact",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "reason": "外枠は部位 Row が引き受ける"
+      }
+     ]
+    },
+    {
+     "id": "Tooltip",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Tooltip.Primary",
+       "part": "TitleTip",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Primary"
+       ],
+       "when": "「variant が \"Compact\"」でない",
+       "parent": "Row",
+       "slot": "title"
+      },
+      {
+       "of": "Tooltip.Primary",
+       "part": "LineTip",
+       "uses": [
+        "Primary"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "when": "variant が \"Compact\"",
+       "parent": "Row",
+       "slot": "children"
+      }
+     ]
+    },
+    {
+     "id": "Text",
+     "kind": "compose",
+     "places": [
+      {
+       "of": "Text.BodyMedium",
+       "part": "Subject",
+       "uses": [
+        "BodyMedium"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "parent": "TitleTip",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodyMedium",
+       "part": "Subject",
+       "uses": [
+        "BodyMedium"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "id": "SubjectLine",
+       "parent": "LineTip",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodySmall",
+       "part": "AuthorText",
+       "uses": [
+        "BodySmall"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "parent": "Author",
+       "slot": "children"
+      },
+      {
+       "of": "Text.BodySmall",
+       "part": "WhenText",
+       "uses": [
+        "BodySmall"
+       ],
+       "variants": [
+        "Compact"
+       ],
+       "parent": "When",
+       "slot": "children"
       }
      ]
     },
@@ -23992,9 +24525,9 @@
      "owner": "ListItem",
      "variant": "Primary",
      "connects": {
-      "title": "title",
-      "supporting": "author ＋ \"　\" ＋ when",
       "leadingAlign": "\"Stretch\"",
+      "lineSpacing": "variant が \"Compact\" なら \"Tight\"、ほかは なし",
+      "divided": "variant が \"Compact\"",
       "selected": "selected",
       "onSelect": "onSelect",
       "disabled": "disabled"
@@ -24031,6 +24564,126 @@
      "of": "@Region"
     },
     {
+     "id": "TitleTip",
+     "kind": "part",
+     "part": "TitleTip",
+     "depth": 1,
+     "parent": "Row",
+     "slot": "title",
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
+     "when": "「variant が \"Compact\"」でない",
+     "connects": {
+      "label": "title"
+     }
+    },
+    {
+     "id": "Subject",
+     "kind": "built",
+     "part": "Subject",
+     "depth": 2,
+     "parent": "TitleTip",
+     "slot": "children",
+     "of": "@Text",
+     "connects": {
+      "lines": "\"One\""
+     }
+    },
+    {
+     "id": "LineTip",
+     "kind": "part",
+     "part": "LineTip",
+     "depth": 1,
+     "parent": "Row",
+     "slot": "children",
+     "of": "Tooltip.Primary",
+     "owner": "Tooltip",
+     "variant": "Primary",
+     "when": "variant が \"Compact\"",
+     "connects": {
+      "label": "title ＋ \"　\" ＋ author ＋ \"　\" ＋ when"
+     }
+    },
+    {
+     "id": "SubjectLine",
+     "kind": "part",
+     "part": "Subject",
+     "depth": 2,
+     "parent": "LineTip",
+     "slot": "children",
+     "of": "Text.BodyMedium",
+     "owner": "Text",
+     "variant": "BodyMedium",
+     "connects": {
+      "lines": "\"One\"",
+      "weight": "\"Medium\""
+     }
+    },
+    {
+     "id": "Origin",
+     "kind": "built",
+     "part": "Origin",
+     "depth": 1,
+     "parent": "Row",
+     "slot": "supporting",
+     "of": "@Text",
+     "when": "「variant が \"Compact\"」でない",
+     "connects": {
+      "lines": "\"One\""
+     }
+    },
+    {
+     "id": "Author",
+     "kind": "built",
+     "part": "Author",
+     "depth": 1,
+     "parent": "Row",
+     "slot": "trailing",
+     "of": "@Region",
+     "when": "variant が \"Compact\""
+    },
+    {
+     "id": "AuthorText",
+     "kind": "part",
+     "part": "AuthorText",
+     "depth": 2,
+     "parent": "Author",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall",
+     "connects": {
+      "tone": "\"Secondary\"",
+      "lines": "\"One\""
+     }
+    },
+    {
+     "id": "When",
+     "kind": "built",
+     "part": "When",
+     "depth": 1,
+     "parent": "Row",
+     "slot": "trailing",
+     "of": "@Region",
+     "when": "variant が \"Compact\""
+    },
+    {
+     "id": "WhenText",
+     "kind": "part",
+     "part": "WhenText",
+     "depth": 2,
+     "parent": "When",
+     "slot": "children",
+     "of": "Text.BodySmall",
+     "owner": "Text",
+     "variant": "BodySmall",
+     "connects": {
+      "tone": "\"Secondary\"",
+      "lines": "\"One\""
+     }
+    },
+    {
      "id": "Identifier",
      "kind": "part",
      "part": "Identifier",
@@ -24041,14 +24694,16 @@
      "owner": "Identifier",
      "variant": "Primary",
      "connects": {
-      "value": "id"
+      "value": "id",
+      "essential": "true"
      }
     }
    ],
    "contract": {
     "appearance": {
      "variants": [
-      "Primary"
+      "Primary",
+      "Compact"
      ]
     },
     "properties": {
@@ -24548,7 +25203,8 @@
      "owner": "Identifier",
      "variant": "Primary",
      "connects": {
-      "value": "prefix"
+      "value": "prefix",
+      "essential": "true"
      }
     },
     {
@@ -24574,7 +25230,8 @@
      "owner": "Identifier",
      "variant": "Primary",
      "connects": {
-      "value": "identifier"
+      "value": "identifier",
+      "essential": "true"
      }
     },
     {
@@ -24768,7 +25425,8 @@
      "owner": "Identifier",
      "variant": "Primary",
      "connects": {
-      "value": "identifier"
+      "value": "identifier",
+      "essential": "true"
      }
     },
     {
@@ -24969,7 +25627,8 @@
      "owner": "Identifier",
      "variant": "Primary",
      "connects": {
-      "value": "identifier"
+      "value": "identifier",
+      "essential": "true"
      }
     },
     {

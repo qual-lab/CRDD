@@ -2,7 +2,7 @@
  "page": {
   "category": "Charts",
   "path": "Components/BarChart/bar_chart.html",
-  "viewpoint": "Primary・Grouped・Stacked・PercentStacked で、通常・0件・取得失敗・すべて0を比べます。系列の色は並べ替えても変わりません。",
+  "viewpoint": "Primary・Grouped・Stacked・PercentStacked で、通常・0件・取得失敗・すべて0を比べ、積み上げは偏りが大きい場合も比べます。系列の色は並べ替えても変わりません。",
   "format": "content"
  },
  "properties": {"shape": "Primary", "situation": "通常", "orientation": "horizontal"},
@@ -176,23 +176,44 @@
           "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
          }
         ],
-        "other": [
-         {
-          "id": "o0",
-          "label": "4月",
-          "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
-         },
-         {
-          "id": "o1",
-          "label": "5月",
-          "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
-         },
-         {
-          "id": "o2",
-          "label": "6月",
-          "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
-         }
-        ]
+        "other": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "偏りが大きい"},
+         "to": [
+          {
+           "id": "o0",
+           "label": "4月",
+           "values": {"done": 19, "running": 4, "waiting": 2, "blocked": 1, "idle": 4}
+          },
+          {
+           "id": "o1",
+           "label": "5月",
+           "values": {"done": 300, "running": 1, "waiting": 0, "blocked": 1, "idle": 1}
+          },
+          {
+           "id": "o2",
+           "label": "6月",
+           "values": {"done": 0, "running": 1, "waiting": 0, "blocked": 200, "idle": 0}
+          }
+         ],
+         "other": [
+          {
+           "id": "o0",
+           "label": "4月",
+           "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
+          },
+          {
+           "id": "o1",
+           "label": "5月",
+           "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
+          },
+          {
+           "id": "o2",
+           "label": "6月",
+           "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
+          }
+         ]
+        }
        }
       }
      },
@@ -269,23 +290,44 @@
           "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
          }
         ],
-        "other": [
-         {
-          "id": "o0",
-          "label": "4月",
-          "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
-         },
-         {
-          "id": "o1",
-          "label": "5月",
-          "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
-         },
-         {
-          "id": "o2",
-          "label": "6月",
-          "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
-         }
-        ]
+        "other": {
+         "$": "choose",
+         "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "偏りが大きい"},
+         "to": [
+          {
+           "id": "o0",
+           "label": "4月",
+           "values": {"done": 19, "running": 4, "waiting": 2, "blocked": 1, "idle": 4}
+          },
+          {
+           "id": "o1",
+           "label": "5月",
+           "values": {"done": 300, "running": 1, "waiting": 0, "blocked": 1, "idle": 1}
+          },
+          {
+           "id": "o2",
+           "label": "6月",
+           "values": {"done": 0, "running": 1, "waiting": 0, "blocked": 200, "idle": 0}
+          }
+         ],
+         "other": [
+          {
+           "id": "o0",
+           "label": "4月",
+           "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
+          },
+          {
+           "id": "o1",
+           "label": "5月",
+           "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
+          },
+          {
+           "id": "o2",
+           "label": "6月",
+           "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
+          }
+         ]
+        }
        }
       }
      },
@@ -340,7 +382,8 @@
    "通常": {"situation": "通常"},
    "0件": {"situation": "0件"},
    "取得失敗": {"situation": "取得失敗"},
-   "すべて0": {"situation": "すべて0"}
+   "すべて0": {"situation": "すべて0"},
+   "偏りが大きい": {"situation": "偏りが大きい"}
   }
  },
  "comparison": {
@@ -515,23 +558,44 @@
            "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
           }
          ],
-         "other": [
-          {
-           "id": "o0",
-           "label": "4月",
-           "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
-          },
-          {
-           "id": "o1",
-           "label": "5月",
-           "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
-          },
-          {
-           "id": "o2",
-           "label": "6月",
-           "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
-          }
-         ]
+         "other": {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "偏りが大きい"},
+          "to": [
+           {
+            "id": "o0",
+            "label": "4月",
+            "values": {"done": 19, "running": 4, "waiting": 2, "blocked": 1, "idle": 4}
+           },
+           {
+            "id": "o1",
+            "label": "5月",
+            "values": {"done": 300, "running": 1, "waiting": 0, "blocked": 1, "idle": 1}
+           },
+           {
+            "id": "o2",
+            "label": "6月",
+            "values": {"done": 0, "running": 1, "waiting": 0, "blocked": 200, "idle": 0}
+           }
+          ],
+          "other": [
+           {
+            "id": "o0",
+            "label": "4月",
+            "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
+           },
+           {
+            "id": "o1",
+            "label": "5月",
+            "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
+           },
+           {
+            "id": "o2",
+            "label": "6月",
+            "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
+           }
+          ]
+         }
         }
        }
       },
@@ -608,23 +672,44 @@
            "values": {"done": 0, "running": 0, "waiting": 0, "blocked": 0, "idle": 0}
           }
          ],
-         "other": [
-          {
-           "id": "o0",
-           "label": "4月",
-           "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
-          },
-          {
-           "id": "o1",
-           "label": "5月",
-           "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
-          },
-          {
-           "id": "o2",
-           "label": "6月",
-           "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
-          }
-         ]
+         "other": {
+          "$": "choose",
+          "when": {"$": "equals", "of": {"$": "bind", "path": "situation"}, "to": "偏りが大きい"},
+          "to": [
+           {
+            "id": "o0",
+            "label": "4月",
+            "values": {"done": 19, "running": 4, "waiting": 2, "blocked": 1, "idle": 4}
+           },
+           {
+            "id": "o1",
+            "label": "5月",
+            "values": {"done": 300, "running": 1, "waiting": 0, "blocked": 1, "idle": 1}
+           },
+           {
+            "id": "o2",
+            "label": "6月",
+            "values": {"done": 0, "running": 1, "waiting": 0, "blocked": 200, "idle": 0}
+           }
+          ],
+          "other": [
+           {
+            "id": "o0",
+            "label": "4月",
+            "values": {"done": 6, "running": 3, "waiting": 2, "blocked": 1, "idle": 4}
+           },
+           {
+            "id": "o1",
+            "label": "5月",
+            "values": {"done": 2, "running": 5, "waiting": 1, "blocked": 0, "idle": 3}
+           },
+           {
+            "id": "o2",
+            "label": "6月",
+            "values": {"done": 1, "running": 0, "waiting": 0, "blocked": 0, "idle": 9}
+           }
+          ]
+         }
         }
        }
       },

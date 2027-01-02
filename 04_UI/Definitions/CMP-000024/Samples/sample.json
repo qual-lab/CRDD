@@ -5,7 +5,7 @@
   "viewpoint": "同じ内容の表示方法を選びます。内容自体の切替にはタブを使います。",
   "format": "interaction"
  },
- "properties": {"shape": "Primary", "unit": "d", "width": "medium", "some": false},
+ "properties": {"shape": "Primary", "unit": "d", "width": "medium", "arrangement": "both", "some": false},
  "composition": {
   "group": [
    {
@@ -41,13 +41,37 @@
       "other": [{"id": "small", "label": "小"}, {"id": "medium", "label": "中"}, {"id": "large", "label": "大"}]
      }
     }
+   },
+   {
+    "part": "Arrangement",
+    "of": "SegmentedControl.Icon",
+    "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Icon"},
+    "props": {
+     "label": "並べ方",
+     "value": {"$": "bind", "path": "arrangement"},
+     "options": {
+      "$": "choose",
+      "when": {"$": "bind", "path": "some"},
+      "to": [
+       {"id": "left", "label": "左を表示", "icon": "split-first"},
+       {"id": "both", "label": "左右に並べる", "icon": "split"},
+       {"id": "right", "label": "右を表示", "icon": "split-second", "disabled": true}
+      ],
+      "other": [
+       {"id": "left", "label": "左を表示", "icon": "split-first"},
+       {"id": "both", "label": "左右に並べる", "icon": "split"},
+       {"id": "right", "label": "右を表示", "icon": "split-second"}
+      ]
+     }
+    }
    }
   ]
  },
  "options": {
   "Variant": {
    "Primary": {"shape": "Primary", "unit": "d", "width": "medium"},
-   "Compact": {"shape": "Compact", "unit": "d", "width": "medium"}
+   "Compact": {"shape": "Compact", "unit": "d", "width": "medium"},
+   "Icon": {"shape": "Icon", "arrangement": "both"}
   },
   "候補": {"すべて有効": {"some": false}, "一つ無効": {"some": true}}
  },
@@ -157,7 +181,7 @@
   }
  },
  "states": {
-  "properties": {"shape": "Primary", "at": "w", "column": "small", "off": false},
+  "properties": {"shape": "Primary", "at": "w", "column": "small", "arrangement": "left", "off": false},
   "composition": {
    "group": [
     {
@@ -193,11 +217,34 @@
        "other": [{"id": "small", "label": "小"}, {"id": "medium", "label": "中"}, {"id": "large", "label": "大"}]
       }
      }
+    },
+    {
+     "part": "Arrangement",
+     "of": "SegmentedControl.Icon",
+     "when": {"$": "equals", "of": {"$": "bind", "path": "shape"}, "to": "Icon"},
+     "props": {
+      "label": "並べ方",
+      "value": {"$": "bind", "path": "arrangement"},
+      "options": {
+       "$": "choose",
+       "when": {"$": "bind", "path": "off"},
+       "to": [
+        {"id": "left", "label": "左を表示", "icon": "split-first"},
+        {"id": "both", "label": "左右に並べる", "icon": "split", "disabled": true},
+        {"id": "right", "label": "右を表示", "icon": "split-second"}
+       ],
+       "other": [
+        {"id": "left", "label": "左を表示", "icon": "split-first"},
+        {"id": "both", "label": "左右に並べる", "icon": "split"},
+        {"id": "right", "label": "右を表示", "icon": "split-second"}
+       ]
+      }
+     }
     }
    ]
   },
-  "variants": {"Primary": {"shape": "Primary"}, "Compact": {"shape": "Compact"}},
-  "set": {"Selected": {"at": "d", "column": "medium"}, "Disabled": {"off": true}},
+  "variants": {"Primary": {"shape": "Primary"}, "Compact": {"shape": "Compact"}, "Icon": {"shape": "Icon"}},
+  "set": {"Selected": {"at": "d", "column": "medium", "arrangement": "both"}, "Disabled": {"off": true}},
   "only": ["Default", "Hover", "Pressed", "Disabled"],
   "focusDisabled": true,
   "targetLabel": "対象の項目",
@@ -211,6 +258,14 @@
      "label": "中",
      "at": {"role": "radio", "name": "中"},
      "set": {"Selected": {"column": "medium"}}
+    }
+   ],
+   "Icon": [
+    {
+     "id": "arrangement",
+     "label": "左右に並べる",
+     "at": {"role": "radio", "name": "左右に並べる"},
+     "set": {"Selected": {"arrangement": "both"}}
     }
    ]
   }

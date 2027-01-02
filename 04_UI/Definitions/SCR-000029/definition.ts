@@ -25,7 +25,7 @@ const marks={
  Staged:{label:str('Workbench.Files.Mark.Staged'),tone:'Success'},
  Changed:{label:str('Workbench.Files.Mark.Changed'),tone:'Warning'},
  Both:{label:str('Workbench.Files.Mark.Both'),tone:'Warning'},
- Untracked:{label:str('Workbench.Files.Mark.Untracked'),tone:'Muted'}
+ Untracked:{label:str('Workbench.Files.Mark.Untracked'),tone:'Quiet'}
 } as const
 /** ツリーの一段。取得済みのパスから、フォルダーとファイルを組む。 */
 const branch=(paths:readonly string[],prefix:string,rests:Model['rest']):Scope['tree']=>{
@@ -74,7 +74,7 @@ const reader:Placed={part:'Reader',of:'Container.Panel',props:{label:str('Workbe
    when(present('entry.state'),button('ToChange',str('Workbench.Files.ToChange'),event('showChange')))
   ])),
   when(all(opened,present('path')),{...frame('Version',{...row,Gap:'L3'},[
-   text('VersionText','BodySmall',choose(present('entry.state'),str('Workbench.Files.VersionWithChange',{branch:bind('model.branch'),head:bind('model.head')}),str('Workbench.Files.Version',{branch:bind('model.branch'),head:bind('model.head')})),{tone:'Muted'}),
+   text('VersionText','BodySmall',choose(present('entry.state'),str('Workbench.Files.VersionWithChange',{branch:bind('model.branch'),head:bind('model.head')}),str('Workbench.Files.Version',{branch:bind('model.branch'),head:bind('model.head')})),{tone:'Secondary'}),
    when(present('older'),text('Older','BodySmall',str('Workbench.Files.Older',{version:bind('older')}),{role:'Status',weight:'Semibold'}))
   ])}),
   when(all(opened,markdown,not('raw'),'contentsOpen',present('seen.toc')),frame('ContentsArea',{WidthMode:'Fill',MaxHeight:{value:16,unit:'em'},Scroll:'Vertical'},[
@@ -121,6 +121,7 @@ export default {
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'開いたファイル・順路・見せ方を覚える名前。本人と使用先が同じ間だけ、同じ名前を渡す'},
   chosenPath:{type:'text?',state:true,remember:'memoryId',note:'利用者が開いたファイル'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
   chosenStep:{type:'number',state:true,default:0,remember:'memoryId'},
   taken:{type:'number?',state:true,remember:'memoryId',note:'利用者が動いたときに着いていた対象の番号。新しい対象が着くまで、利用者の選択を使う'},
   earlier:{type:'text[]',state:true,default:[],remember:'memoryId',note:'前に開いたファイル。古い順'},
@@ -137,6 +138,7 @@ export default {
   fresh:{type:'boolean',note:'まだ動いていない、新しい対象が着いているか',get:({arrival,taken}:Scope)=>!!arrival&&taken!==arrival.turn},
   path:{type:'text',note:'開いているファイル。空の文字は未選択',get:({arrival,fresh,chosenPath}:Scope)=>fresh&&arrival?arrival.item:chosenPath??''},
   step:{type:'number',note:'狭い幅で見せる段。0 はツリー、1 は本文',get:({fresh,chosenStep}:Scope)=>fresh?1:chosenStep},
+  sides:{type:'SplitSwitcher.SplitShown',note:'いまの見せ方。ツリーだけにしていても、別の画面から着いたファイルは本文も並べて見せる',get:({fresh,display}:Scope)=>fresh&&display==='First'?'Both':display},
   before:{type:'text?',get:({fresh,chosenPath,arrival,earlier}:Scope)=>fresh&&chosenPath&&chosenPath!==arrival?.item?chosenPath:earlier.at(-1)},
   after:{type:'text?',get:({fresh,later}:Scope)=>fresh?undefined:later[0]},
   name:{type:'text',get:({path}:Scope)=>nameOf(path)},
@@ -183,14 +185,16 @@ export default {
   detach:{args:['Detail[]'],note:'開いているファイルを添えて、同じ画面を別に開くよう求める'}
  },
  methods:{
-  settleArrival:{note:'着いた対象を、利用者の選択として覚える',run:({arrival,fresh,path,before,earlier,openFolders,setTaken,setChosenPath,setChosenStep,setEarlier,setLater,setExpanded}:Methods)=>{
+  settleArrival:{note:'着いた対象を、利用者の選択として覚える',run:({arrival,fresh,path,before,earlier,openFolders,setTaken,setChosenPath,setChosenStep,setEarlier,setLater,setExpanded,sides,setDisplay}:Methods)=>{
    if(!fresh)return
+   setDisplay(sides)
    setTaken(arrival?.turn);setChosenPath(path);setChosenStep(1);setLater([]);setExpanded(openFolders)
    if(before&&before!==earlier.at(-1))setEarlier([...earlier,before])
   }},
+  arrange:{args:['SplitSwitcher.SplitShown'],note:'広い幅の見せ方を替える',run:({settleArrival,setDisplay}:Methods,to:Methods['display'])=>{settleArrival();setDisplay(to)}},
   load:{args:['text'],run:({model,read}:Methods,to:string)=>{if(to&&!model.documents.some(x=>x.path===to&&x.status!=='Unfetched'))read(to)}},
-  show:{args:['text'],note:'ファイルを本文に示し、所属を開く',run:({arrival,expanded,openFolders,setHeading,setTaken,setChosenPath,setChosenStep,setExpanded,setFind,load}:Methods,to:string)=>{
-   setTaken(arrival?.turn);setChosenPath(to);setChosenStep(1);setFind('');setHeading(undefined);setExpanded([...new Set([...expanded,...openFolders,...above(to)])]);load(to)
+  show:{args:['text'],note:'ファイルを本文に示し、所属を開く',run:({sides,setDisplay,arrival,expanded,openFolders,setHeading,setTaken,setChosenPath,setChosenStep,setExpanded,setFind,load}:Methods,to:string)=>{
+   setDisplay(sides);setTaken(arrival?.turn);setChosenPath(to);setChosenStep(1);setFind('');setHeading(undefined);setExpanded([...new Set([...expanded,...openFolders,...above(to)])]);load(to)
   }},
   visit:{args:['text'],note:'別のファイルを開き、いまのファイルを順路に残す',run:({path,before,fresh,earlier,setEarlier,setLater,show}:Methods,to:string)=>{
    if(to!==path&&path){setEarlier([...earlier,...(fresh&&before&&before!==earlier.at(-1)?[before]:[]),path]);setLater([])}
@@ -213,8 +217,9 @@ export default {
    // 移った先に続きがないと、押したボタンが使えなくなり、焦点を失う。
    afterUpdate(()=>children.Reader?.focus())
   }},
-  reveal:{args:['text'],note:'所属のフォルダーを、ツリーで示す',run:({settleArrival,openFolders,setExpanded,setQuery,setChosenStep,afterUpdate,children}:Methods,id:string)=>{
-   settleArrival();setQuery('');setExpanded([...new Set([...openFolders,...above(id),id])]);setChosenStep(0);afterUpdate(()=>children.Listing?.focus())
+  reveal:{args:['text'],note:'所属のフォルダーを、ツリーで示す',run:({settleArrival,narrow,sides,setDisplay,openFolders,setExpanded,setQuery,setChosenStep,afterUpdate,children}:Methods,id:string)=>{
+   settleArrival();if(!narrow&&sides==='Second')setDisplay('Both')
+   setQuery('');setExpanded([...new Set([...openFolders,...above(id),id])]);setChosenStep(0);afterUpdate(()=>children.Listing?.focus())
   }},
   turnStep:{args:['number'],note:'一覧へ戻ったときは、開いていた行へ焦点を戻す',run:({settleArrival,setChosenStep,afterUpdate,children}:Methods,to:number)=>{settleArrival();setChosenStep(to>0?1:0);if(to<=0)afterUpdate(()=>(children.Tree??children.Listing)?.focus())}},
   search:{args:['text'],run:({setQuery}:Methods,to:string)=>setQuery(to)},
@@ -247,11 +252,11 @@ export default {
   picture:{args:['MarkdownViewer.Reference','text'],returns:'text|empty',run:({model}:Methods,to:Reference)=>sourceOf(model.documents.find(x=>x.path===to.path))},
   showChange:{run:({entry,settleArrival,open}:Methods)=>{if(!entry?.state)return;settleArrival();open({to:'change',item:entry.path,part:entry.state==='Staged'?'file:index':'file:changes'})}},
   update:{run:({refresh,setResult}:Methods)=>setResult(refresh()?str('Workbench.Files.Refreshed'):str('Workbench.Files.RefreshFailed'))},
-  detachView:{run:({path,detach}:Methods)=>detach([{key:'path',value:path}])},
-  focus:{public:true,note:'内容へ焦点を移す。見出しを指して着いたときは、その見出しへ移す',run:({arrival,fresh,path,setHeading,children}:Methods)=>{
+  detachView:{run:({path,detach}:Methods)=>detach(path?[{key:'path',value:path}]:[])},
+  focus:{public:true,note:'内容へ焦点を移す。見出しを指して着いたときは、その見出しへ移す',run:({arrival,fresh,path,narrow,sides,setHeading,children}:Methods)=>{
    const part=fresh?arrival?.part:undefined
    if(part?.startsWith('#')){if(children.Document){children.Document.jump(part.slice(1));return}setHeading(part.slice(1))}
-   if(path)children.Reader?.focus();else children.Listing?.focus()
+   if(path&&(narrow||sides!=='First'))children.Reader?.focus();else children.Listing?.focus()
   }}
  },
  composition:{group:[
@@ -261,11 +266,15 @@ export default {
     when(present('result'),text('Result','BodySmall',bind('result'),{role:'Status'})),
     when(present('origin'),button('Back',bind('origin'),event('goBack'))),
     iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update')),
-    when(all(ready,wide),iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView')))
+    when(all(ready,wide),iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'))),
+    when(all(ready,not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.Files.TreeRegion'),second:str('Workbench.Files.ReaderRegion'),value:bind('sides'),onChange:event('arrange')}})
    ])],
    filter:[when(all(ready,any(wide,equals('step',0))),{part:'Filter',of:'FilterBar.Primary',props:{label:str('Workbench.Files.Search'),value:bind('query'),onChange:event('search'),reset:choose('query',event('clearSearch')),shown:bind('shown.length'),total:bind('model.entries.length'),keepClear:true}})],
    children:[
-    {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:ready,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[{name:str('Workbench.Files.TreeRegion'),min:20},{name:str('Workbench.Files.ReaderRegion'),min:30}]},children:[listing,reader]},
+    {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:ready,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
+     {name:str('Workbench.Files.TreeRegion'),min:20,visibility:choose(all(not('narrow'),equals('sides','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.Files.ReaderRegion'),min:30,visibility:choose(all(not('narrow'),equals('sides','First')),'Collapsed','Visible')}
+    ]},children:[listing,reader]},
     when(not(ready),state('Unread',choose(equals('model.status','Loading'),'Loading',choose(equals('model.status','Failure'),'Failure','Denied')),
      choose(equals('model.status','Loading'),str('Workbench.Files.Loading'),choose(equals('model.status','Failure'),str('Workbench.Files.Failure'),str('Workbench.Files.NoPermission'))),
      choose(equals('model.status','Loading'),undefined,str('Workbench.Files.UnreadAdvice'))))

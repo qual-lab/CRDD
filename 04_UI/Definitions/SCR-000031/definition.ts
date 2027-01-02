@@ -10,14 +10,14 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
 const identifier=(id:string,value:Value,variant='Primary'):Placed=>({part:id,of:'Identifier.'+variant,props:{value}})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -25,7 +25,6 @@ const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
 }
 const sections=(id:string,label:Value,identity:Value,list:readonly Readonly<{id:string;title:Str;content:readonly Placed[]}>[]):Placed=>({part:id,of:'SectionNavigation.Primary',identity,appearance:{Container:{HeightMode:'Fill'},Content:{HeightMode:'Fill'}},props:{label,sections:list.map(x=>({id:x.id,title:x.title,content:nodes(frame(id+x.id,{Gap:'L6',WidthMode:'Fill'},x.content))}))}})
 const bare={Content:{Container:{Scroll:'None',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
-const widen:Placed=when(not('narrow'),iconButton('Widen',choose(equals('display','detail'),'split','maximize'),choose(equals('display','detail'),str('Workbench.Shared.ShowBoth'),str('Workbench.Shared.Widen')),event('show',choose(equals('display','detail'),'both','detail'))))
 const back:Placed=when(present('origin'),button('Back',bind('origin'),event('goBack')))
 const refresh:Placed=iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update'))
 const unread=(name:Str):Placed=>{
@@ -43,7 +42,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -63,12 +62,12 @@ const currentOf=(at:Scope['current'])=>at&&keyOf(at.repository,at.workspace)
 const ready=equals('model.status','Ready'),editable=bind('writable'),closed=not('renaming')
 const listing:Placed={part:'Listing',of:'Container.Panel',props:{label:str('Workbench.WorkspaceManagement.List'),memoryId:concat(bind('memoryId'),' Listing')},appearance:{Content:{Container:{Scroll:'Vertical',PaddingBlock:'None',PaddingInline:'None'}}},children:[
  listNotice,
- when(all(ready,not(present('addTo'))),muted('CannotCreate',choose('model.edit',str('Workbench.WorkspaceManagement.Create.Blocked'),str('Workbench.Shared.ReadOnly')))),
+ when(all(ready,not(present('addTo'))),secondary('CannotCreate',choose('model.edit',str('Workbench.WorkspaceManagement.Create.Blocked'),str('Workbench.Shared.ReadOnly')))),
  when(not(equals('shown.length',0)),{part:'Workspaces',of:'List.Primary',props:{label:str('Workbench.WorkspaceManagement.List')},children:[
   {part:'WorkspaceItem',of:'ListItem.Primary',each:{of:bind('shown'),as:'x',key:bind('x.key')},props:{title:bind('x.name'),overline:bind('x.repositoryName'),supporting:bind('x.branch'),selected:equals('x.key',bind('selectedKey')),chevron:bind('narrow'),onSelect:event('choose',bind('x.key'))},slots:{trailing:[
    {...badge('Using',str('Workbench.RepositoryManagement.Using'),'Accent','Outlined'),when:bind('x.using')},
    {...badge('Removing',str('Workbench.WorkspaceManagement.Removing'),'Warning'),when:equals('x.state','Removing')},
-   badge('Kind',bind('x.kind'),'Muted','Outlined')
+   badge('Kind',bind('x.kind'),'Quiet','Outlined')
   ]}}
  ]}),
  when(equals('shown.length',0),state('NoWorkspaces',choose('filtered','NoResults','Empty'),choose('filtered',str('Workbench.WorkspaceManagement.NoMatch'),str('Workbench.WorkspaceManagement.None'))))
@@ -85,9 +84,9 @@ const reading:Placed={...sections('WorkspaceSections',str('Workbench.WorkspaceMa
    when(bind('using'),button('ToChanges',str('Workbench.WorkspaceManagement.ToChanges'),event('leave',{to:'change'}))),
    when(bind('using'),button('ToWork',str('Workbench.WorkspaceManagement.ToWork'),event('leave',{to:'work'})))
   ]),
-  when(all(not('using'),'usable'),muted('ActivityAdvice',str('Workbench.WorkspaceManagement.ActivityAdvice'))),
-  when(all(not('using'),not('usable'),equals('space.state','Ready')),muted('RightAdvice',str('Workbench.WorkspaceManagement.RightAdvice'))),
-  when(all(not('using'),equals('space.state','Removing')),muted('HalfAdvice',str('Workbench.WorkspaceManagement.HalfAdvice')))
+  when(all(not('using'),'usable'),secondary('ActivityAdvice',str('Workbench.WorkspaceManagement.ActivityAdvice'))),
+  when(all(not('using'),not('usable'),equals('space.state','Ready')),secondary('RightAdvice',str('Workbench.WorkspaceManagement.RightAdvice'))),
+  when(all(not('using'),equals('space.state','Removing')),secondary('HalfAdvice',str('Workbench.WorkspaceManagement.HalfAdvice')))
  ]},
  {id:'removal',title:str('Workbench.WorkspaceManagement.Section.Removal'),content:[
   when(equals('space.kind','Direct'),paragraph('DirectNote',str('Workbench.WorkspaceManagement.Removal.Direct'))),
@@ -97,7 +96,7 @@ const reading:Placed={...sections('WorkspaceSections',str('Workbench.WorkspaceMa
    when(bind('using'),paragraph('RemovalUsing',str('Workbench.WorkspaceManagement.Removal.Using'))),
    when(not(equals('space.running',0)),paragraph('RemovalRunning',str('Workbench.WorkspaceManagement.Removal.Running',{count:bind('space.running')}))),
    when(equals('space.state','Removing'),paragraph('RemovalHalf',str('Workbench.WorkspaceManagement.Removal.Half'))),
-   when(not(editable),muted('RemovalDenied',str('Workbench.Shared.ReadOnly'))),
+   when(not(editable),secondary('RemovalDenied',str('Workbench.Shared.ReadOnly'))),
    {group:[
     when(equals('space.state','Ready'),field('RemovalName',str('Workbench.WorkspaceManagement.Removal.Confirm',{name:bind('space.name')}),'TextField.Primary',{value:bind('typed'),onChange:event('type')})),
     frame('RemovalActs',row,[button('Remove',choose(equals('space.state','Removing'),str('Workbench.WorkspaceManagement.Removal.Rest'),str('Workbench.WorkspaceManagement.Removal')),event('remove'),{disabled:not('confirmed')},'Danger')])
@@ -107,7 +106,7 @@ const reading:Placed={...sections('WorkspaceSections',str('Workbench.WorkspaceMa
 ]),when:all(present('space'),closed)}
 const editor:Placed={part:'Editor',of:'Frame.Primary',when:bind('renaming'),appearance:{Container:{WidthMode:'Fill',HeightMode:'Fill',Scroll:'Vertical',Gap:'L6',PaddingInline:'L6',PaddingBlock:'L6'}},children:[
  strong('EditorTitle',str('Workbench.WorkspaceManagement.Rename')),
- muted('RenameNote',str('Workbench.WorkspaceManagement.Rename.Note')),
+ secondary('RenameNote',str('Workbench.WorkspaceManagement.Rename.Note')),
  field('NewName',str('Workbench.WorkspaceManagement.Rename.Name'),'TextField.Primary',{value:bind('draft'),onChange:event('write'),invalid:present('problem'),error:bind('problem')},true),
  failure,
  frame('EditorActs',{...row,Justify:'End'},[button('CancelRename',str('Standard.Action.Cancel'),event('askClose')),button('SaveName',str('Workbench.WorkspaceManagement.Rename.Save'),event('save'),{disabled:present('pending')},'Primary')])
@@ -119,11 +118,10 @@ const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbe
    {group:[
     when(all(not('using'),'usable'),button('Use',str('Workbench.WorkspaceManagement.Use'),event('use',bind('space.repository'),bind('space.id')),undefined,'Primary')),
     when(all(editable,equals('space.state','Ready'),not(present('pending'))),button('Rename',str('Workbench.WorkspaceManagement.Rename'),event('beginRename')))
-   ],when:all(present('space'),closed)},
-   widen
+   ],when:all(present('space'),closed)}
   ])
  ]),
- when(present('space'),text('DetailTitle','HeadingSmall',bind('space.name'),{role:'Heading2'})),
+ when(present('space'),text('DetailTitle','HeadingSmall',bind('space.name'),{role:'Heading2',tone:'Strong'})),
  unsettled(),outcome
 ])]},children:[
  editor,reading,
@@ -133,13 +131,13 @@ export default {
  id:'SCR-000031',
  name:'WorkspaceManagement',
  types:{
+  Detail:{key:'text',value:'text'},
   LeavePurpose:['Move','SignOut'],
   Arrival:{turn:'number',item:'text',part:'text?'},
   Place:{key:'text',repository:'text',repositoryName:'text',id:'text',name:'text',kind:'RepositoryManagement.SpaceKind',branch:'text',head:'text',state:'RepositoryManagement.SpaceState',changes:'number',unsent:'number',running:'number',decisions:'number'},
   Shown:{key:'text',name:'text',repositoryName:'text',branch:'text',kind:'RepositoryManagement.SpaceKind',state:'RepositoryManagement.SpaceState',using:'boolean'},
   Choice:{id:'text',label:'str'},
-  Result:{target:'text',text:'str'},
-  Display:['both','detail']
+  Result:{target:'text',text:'str'}
  },
  properties:{
   model:{type:'RepositoryManagement.Model',note:'作業先の記録。リポジトリ管理（SCR-000030）と同じ値を渡す'},
@@ -148,7 +146,7 @@ export default {
   origin:{type:'str?',note:'元の画面へ戻る操作の文言。参照から着いたときだけ渡す'},
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'選択・条件・位置を覚える名前。本人と使用先が同じ間だけ、同じ名前を渡す'},
-  display:{type:'Display',state:true,default:'both',remember:'memoryId'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
   query:{type:'text',state:true,default:'',remember:'memoryId'},
   chosenRepository:{type:'text?',state:true,remember:'memoryId',note:'絞り込むリポジトリ。空の文字はすべて'},
   chosenKey:{type:'text?',state:true,remember:'memoryId',note:'利用者が選んだ作業領域'},
@@ -169,6 +167,7 @@ export default {
   shown:{type:'Shown[]',get:({places,query,repository,model,current}:Scope):readonly Shown[]=>{const q=query.trim().toLowerCase(),now=currentOf(current);return places.filter(x=>(!repository||x.repository===repository)&&(x.key+' '+x.name+' '+x.branch).toLowerCase().includes(q)).map(x=>({key:x.key,name:x.name,repositoryName:x.repositoryName,branch:x.branch,kind:x.kind,state:x.state,using:x.key===now}))}},
   selectedKey:{type:'text',note:'選んだ作業領域。まだ選んでいないときは、使用中のもの、なければ一覧の先頭',get:({arrival,fresh,chosenKey,shown}:Scope)=>fresh&&arrival?.item.includes('/')?arrival.item:(!fresh&&chosenKey!==undefined?chosenKey:(shown.find(x=>x.using)??shown[0])?.key??'')},
   step:{type:'number',note:'狭い幅で見せる段。0 は一覧、1 は詳細',get:({arrival,fresh,chosenStep}:Scope)=>fresh?arrival?.item.includes('/')?1:0:chosenStep},
+  sides:{type:'SplitSwitcher.SplitShown',note:'いまの見せ方。一覧だけにしていても、別の画面から着いた対象は詳細も並べて見せる',get:({fresh,step,display}:Scope)=>fresh&&step>0&&display==='First'?'Both':display},
   space:{type:'Place?',get:({places,selectedKey}:Scope)=>places.find(x=>x.key===selectedKey)},
   using:{type:'boolean',note:'選んだ作業領域が、使用中か',get:({selectedKey,model,current}:Scope)=>selectedKey===currentOf(current)},
   usable:{type:'boolean',note:'使用先にできるか。権限を確かめたリポジトリで、削除の途中ではないもの',get:({space,model}:Scope)=>space?.state==='Ready'&&['Write','Read'].includes(model.repositories.find(x=>x.id===space.repository)?.right??'')},
@@ -176,7 +175,7 @@ export default {
   pending:{type:'RepositoryManagement.Request[]',get:({model,selectedKey}:Scope)=>model.requests.filter(x=>x.target===selectedKey)},
   made:{type:'RepositoryManagement.Request[]',note:'まだ対象のない、作成の依頼',get:({model}:Scope)=>model.requests.filter(x=>x.target.startsWith('create:'))},
   notice:{type:'str?',get:({result,selectedKey}:Scope)=>result?.target===selectedKey?result.text:undefined},
-  told:{type:'str?',note:'一覧の側に示す結果。狭い幅で詳細が隠れているときと、対象がなくなったとき',get:({result,narrow,step,selectedKey}:Scope)=>result&&(!result.target||narrow&&!step&&result.target===selectedKey)?result.text:undefined},
+  told:{type:'str?',note:'一覧の側に示す結果。詳細が隠れているときと、対象がなくなったとき',get:({result,narrow,step,sides,selectedKey}:Scope)=>result&&(!result.target||(narrow?!step:sides==='First')&&result.target===selectedKey)?result.text:undefined},
   writable:{type:'boolean',note:'選んだ作業領域のリポジトリに、書き込めるか',get:({space,model}:Scope)=>model.edit&&model.repositories.find(x=>x.id===space?.repository)?.right==='Write'},
   addTo:{type:'text',note:'作業領域を加えるリポジトリ。絞り込んでいるもの、なければ選んだ作業領域のもの。書き込めなければ空',get:({model,repository,space}:Scope)=>{const id=repository||space?.repository;return model.edit&&model.repositories.some(x=>x.id===id&&x.right==='Write')?id??'':''}},
   problem:{type:'str?',note:'表示名の誤り',get:({checked,draft,space,places}:Scope)=>!checked?undefined:nameProblem(draft,places.filter(x=>x.repository===space?.repository&&x.key!==space.key))},
@@ -189,11 +188,13 @@ export default {
   create:{args:['text'],note:'登録IDのリポジトリに、Isolation を加える画面を開く要求'},
   refresh:{returns:'boolean',note:'最新の記録を取り直す要求。取り直せたら true'},
   open:{args:['RepositoryManagement.Reference'],note:'使用中の作業領域の、変更・作業へ進む要求'},
-  goBack:{note:'元の画面へ戻る要求'}
+  goBack:{note:'元の画面へ戻る要求'},
+  detach:{args:['Detail[]'],note:'選択中の作業領域。なければ、絞り込んでいるリポジトリを添えて、同じ画面を別に開くよう求める'}
  },
  methods:{
-  show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
-  keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,repository,result,setResult,setChosenRepository,setChosenKey,setChosenStep,setTaken}:Methods,key:string,step:number)=>{setChosenRepository(repository);setChosenKey(key);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
+  show:{args:['SplitSwitcher.SplitShown'],run:({fresh,selectedKey,step,keep,setDisplay}:Methods,to:Methods['display'])=>{if(fresh)keep(selectedKey,step);setDisplay(to)}},
+  reveal:{args:['SplitSwitcher.SplitShown'],note:'広い幅で、その側を隠しているときは、並べた表示へ戻す。入力・結果・焦点を、隠れた側に残さない',run:({narrow,sides,setDisplay}:Methods,side:Methods['display'])=>{if(!narrow&&sides!=='Both'&&sides!==side)setDisplay('Both')}},
+  keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,repository,result,setResult,setChosenRepository,setChosenKey,setChosenStep,setTaken,sides,display,setDisplay}:Methods,key:string,step:number)=>{if(sides!==display)setDisplay(sides);setChosenRepository(repository);setChosenKey(key);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
   search:{args:['text'],note:'条件を変える。選んでいる作業領域は、条件から外れても替えない',run:({selectedKey,step,keep,setQuery}:Methods,value:string)=>{keep(selectedKey,step);setQuery(value)}},
   filterRepository:{args:['text'],run:({selectedKey,step,keep,setChosenRepository}:Methods,id:string)=>{keep(selectedKey,step);setChosenRepository(id)}},
   clearTerms:{run:({filterRepository,setQuery}:Methods)=>{filterRepository('');setQuery('')}},
@@ -209,37 +210,38 @@ export default {
   leave:{args:['RepositoryManagement.Reference'],note:'参照先へ移る前に、いまの選択を覚える',run:({selectedKey,keep,open}:Methods,to:Parameters<Methods['open']>[0])=>{keep(selectedKey,1);open(to)}},
   type:{args:['text'],run:({setTyped}:Methods,value:string)=>setTyped(value)},
   write:{args:['text'],run:({setDraft}:Methods,value:string)=>setDraft(value)},
-  beginRename:{run:({space,writable,pending,setSent,selectedKey,keep,setRenaming,setDraft,setWas,setChecked,setFailure,setResult,afterUpdate,children}:Methods)=>{
+  beginRename:{run:({space,writable,pending,setSent,selectedKey,keep,setRenaming,setDraft,setWas,setChecked,setFailure,setResult,afterUpdate,reveal,children}:Methods)=>{
    if(!space||!writable||pending.length)return
    setSent(undefined);keep(selectedKey,1);setDraft(space.name);setWas(space.name);setChecked(false);setFailure(undefined);setResult(undefined);setRenaming(true)
-   afterUpdate(()=>children.Editor?.focus())
+   reveal('Second');afterUpdate(()=>children.Editor?.focus())
   }},
   askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('Discard',{next:''});else close()}},
-  close:{note:'表示名の欄を閉じ、詳細へ戻る',run:({setRenaming,setFailure,afterUpdate,children}:Methods)=>{setRenaming(false);setFailure(undefined);afterUpdate(()=>children.Detail?.focus())}},
-  save:{run:({space,draft,was,places,pending,setSent,execute,setChecked,setFailure,setResult,close,afterUpdate,children}:Methods)=>{
+  close:{note:'表示名の欄を閉じ、詳細へ戻る',run:({setRenaming,setFailure,afterUpdate,reveal,children}:Methods)=>{setRenaming(false);setFailure(undefined);reveal('Second');afterUpdate(()=>children.Detail?.focus())}},
+  save:{run:({space,draft,was,places,pending,setSent,execute,setChecked,setFailure,setResult,close,afterUpdate,reveal,children}:Methods)=>{
    setChecked(true)
    if(!space||pending.length||nameProblem(draft,places.filter(x=>x.repository===space.repository&&x.key!==space.key)))return
    const r=execute({do:'rename',repository:space.repository,workspace:space.id,name:draft.trim(),was})
    if(r.status==='Done'){setResult({target:space.key,text:r.text});close()}
-   else{setSent(r.request);setFailure(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);if(r.status==='Unknown')afterUpdate(()=>children.Editor?.focus())}
+   else{setSent(r.request);setFailure(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);if(r.status==='Unknown'){reveal('Second');afterUpdate(()=>children.Editor?.focus())}}
   }},
-  remove:{note:'Isolation を消す。消えたら、結果を一覧の側で示す',run:({space,confirmed,writable,pending,execute,setTyped,keep,setResult,afterUpdate,children}:Methods)=>{
+  remove:{note:'Isolation を消す。消えたら、結果を一覧の側で示す',run:({space,confirmed,writable,pending,execute,setTyped,keep,setResult,afterUpdate,reveal,children}:Methods)=>{
    if(!space||!confirmed||space.kind!=='Isolation'||!writable||pending.length||space.running)return
    const r=execute({do:'removeIsolation',repository:space.repository,workspace:space.id,head:space.head,changes:space.changes,unsent:space.unsent})
    setTyped('')
-   if(r.status==='Done'){keep('',0);setResult({target:'',text:r.text});afterUpdate(()=>children.Listing?.focus())}
-   else{setResult({target:space.key,text:r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text});afterUpdate(()=>children.Detail?.focus())}
+   if(r.status==='Done'){keep('',0);setResult({target:'',text:r.text});reveal('First');afterUpdate(()=>children.Listing?.focus())}
+   else{setResult({target:space.key,text:r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text});reveal('Second');afterUpdate(()=>children.Detail?.focus())}
   }},
-  inquire:{args:['text'],note:'結果が分からない依頼を照会する。いまの欄から出した依頼だけで欄を閉じる',run:({execute,made,selectedKey,sent,setSent,setFailure,setResult,close,afterUpdate,children}:Methods,id:string)=>{
+  inquire:{args:['text'],note:'結果が分からない依頼を照会する。いまの欄から出した依頼だけで欄を閉じる',run:({execute,made,selectedKey,sent,setSent,setFailure,setResult,close,afterUpdate,reveal,children}:Methods,id:string)=>{
    const at=made.some(x=>x.id===id)?'':selectedKey,r=execute({do:'inquire',request:id})
    setResult({target:at,text:r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text})
-   if(r.status!=='Unknown')afterUpdate(()=>(at?children.Editor??children.Detail:children.Listing)?.focus())
+   if(r.status!=='Unknown'){reveal(at?'Second':'First');afterUpdate(()=>(at?children.Editor??children.Detail:children.Listing)?.focus())}
    if(id!==sent||r.status==='Unknown')return
    setSent(undefined)
    if(r.status==='Done')close();else setFailure(r.text)
   }},
+  detachView:{note:'入力と確認は渡さない',run:({repository,selectedKey,detach}:Methods)=>detach([...selectedKey||repository?[{key:'item',value:selectedKey||repository}]:[]])},
   update:{run:({refresh:again,selectedKey,setResult}:Methods)=>{const ok=again();setResult({target:selectedKey,text:ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed')})}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children}:Methods)=>(narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
+  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,step,children,sides}:Methods)=>((narrow?!step:sides==='First')?children.Listing:children.Detail??children.Listing)?.focus()}
  },
  guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
  asking:{resets:['memoryId']},
@@ -252,13 +254,17 @@ export default {
  composition:{group:[
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow')},slots:{
    title:[text('Title','HeadingLarge',name,{lines:'Keep'})],
-   actions:[frame('Tools',{...row,Gap:'L3'},[back,when(all(ready,closed,present('addTo')),button('Create',str('Workbench.WorkspaceManagement.Create'),event('create',bind('addTo')))),refresh])],
+   actions:[frame('Tools',{...row,Gap:'L3'},[back,when(all(ready,closed,present('addTo')),button('Create',str('Workbench.WorkspaceManagement.Create'),event('create',bind('addTo')))),refresh,
+    when(all(ready,not('narrow')),iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'))),
+    when(all(ready,not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.WorkspaceManagement.List'),second:str('Workbench.WorkspaceManagement.Detail'),value:bind('sides'),onChange:event('show')}})
+   ])],
    filter:[when(all(ready,any(not('narrow'),equals('step',0))),{part:'Filter',of:'FilterBar.Primary',props:{label:str('Workbench.WorkspaceManagement.Search'),keepClear:true,value:bind('query'),onChange:event('search'),reset:choose('filtered',event('clearTerms')),shown:bind('shown.length'),total:bind('places.length')},children:[
     {part:'ByRepository',of:'Select.Compact',props:{label:str('Workbench.Entity.Repository'),value:bind('repository'),options:bind('repositories'),onChange:event('filterRepository')}}
    ]})],
    children:[
     {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:ready,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
-     {name:str('Workbench.WorkspaceManagement.List'),min:30,visibility:choose('narrow','Visible',choose(equals('display','detail'),'Collapsed','Visible'))},{name:str('Workbench.WorkspaceManagement.Detail'),min:30}
+     {name:str('Workbench.WorkspaceManagement.List'),min:30,visibility:choose(all(not('narrow'),equals('sides','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.WorkspaceManagement.Detail'),min:30,visibility:choose(all(not('narrow'),equals('sides','First')),'Collapsed','Visible')}
     ]},children:[listing,detail]},
     unread(name)
    ]

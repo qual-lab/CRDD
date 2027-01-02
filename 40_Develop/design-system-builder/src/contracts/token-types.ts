@@ -280,7 +280,18 @@ export const tokenTypes: { readonly [K in TokenType]: Spec<Values[K]> } = {
         return ref ? { ref } : { color: to as RGBA };
       };
       const [a, n, b] = v.mix;
-      return { ...v, mix: [at(a, "左"), n, b && at(b, "右")] };
+      return {
+        ...v,
+        mix: [at(a, "左"), n, b && at(b, "右")],
+        ...(v.against
+          ? {
+              against: {
+                ...v.against,
+                on: v.against.on.map((x) => at(x, "面")),
+              },
+            }
+          : {}),
+      };
     },
     settle: (v) =>
       isFormula(v)

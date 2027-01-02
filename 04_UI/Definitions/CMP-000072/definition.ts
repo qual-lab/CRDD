@@ -159,9 +159,9 @@ export default {
    attr("Background","Fill",solid("Base.Structural.Surface.Color")),
    attr("Lines","PaddingBlock","Base.Structural.Cell.PaddingBlock"),
    attr("Line","PaddingInline","Base.Structural.Code.PaddingInline"),
-   attr("LineNumber","Fill",solid("Base.Structural.Muted.Color")),
+   attr("LineNumber","Fill",solid("Base.Structural.Secondary.Color")),
    attr("LineNumber","PaddingInline","Base.Structural.Cell.PaddingInline"),
-   attr("Comment","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Comment","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Match","Fill","Value.Theme",{role:"Surface"}),
    attr("MatchOutline","Fill",solid("Base.Accent.Default.Color"),{role:"Ring"}),
    attr("CurrentHit","Width","Value.2px",{role:"Ring"}),
@@ -172,7 +172,7 @@ export default {
   ]},
   Line:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
    attr("Line","PaddingInline","Base.Structural.Code.PaddingInline"),
-   attr("Comment","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Comment","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Syntax","Fill",solid("Base.Syntax.Primary.Color")),
    attr("Ground","Fill",solid("Base.Structural.Surface.Color"),{role:"Surface"})
   ]}

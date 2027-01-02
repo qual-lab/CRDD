@@ -165,6 +165,7 @@ const small = (cells, extra = []) => {
     names = [
       "Structural.Foreground",
       "Structural.Strong",
+      "Structural.Secondary",
       "Structural.Muted",
       "Structural.OnBand",
       "Interactive.Link",
@@ -175,6 +176,10 @@ const small = (cells, extra = []) => {
       "Functional.Success",
       "Functional.Warning",
       "Functional.Error",
+      "Functional.SuccessMark",
+      "Functional.WarningMark",
+      "Functional.ErrorMark",
+      "Data.Progress",
       "Change.Added",
       "Change.Removed",
     ];
@@ -421,7 +426,7 @@ test("種別だけで決まる文字は、面にある操作の状態のすべ�
 test("自身の属性と、組み込んだ部品の属性を分けて数える", () => {
   const by = new Map(of("default").cells.map((c) => [c.id, c.origin]));
   for (const [id, origin] of [
-    ["IconButton.Toggle.Icon.Fill", "own"],
+    ["IconButton.Toggle.Icon.Fill.Default", "own"],
     ["IconButton.Toggle.Tooltip.Text.Fill", "use"],
     ["WorkCard.Primary.Meta.Fill", "own"],
     ["WorkCard.Primary.Identifier.Text.Fill", "use"],

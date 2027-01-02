@@ -9,14 +9,14 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
 const identifier=(id:string,value:Value,variant='Primary'):Placed=>({part:id,of:'Identifier.'+variant,props:{value}})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -29,7 +29,6 @@ const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:rea
 const sections=(id:string,label:Value,identity:Value,list:readonly Readonly<{id:string;title:Str;content:readonly Placed[]}>[]):Placed=>({part:id,of:'SectionNavigation.Primary',identity,appearance:{Container:{HeightMode:'Fill'},Content:{HeightMode:'Fill'}},props:{label,sections:list.map(x=>({id:x.id,title:x.title,content:nodes(frame(id+x.id,{Gap:'L6',WidthMode:'Fill'},x.content))}))}})
 const bare={Content:{Container:{Scroll:'None',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
 const scrolling={Content:{Container:{Scroll:'Vertical',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
-const widen:Placed=when(not('narrow'),iconButton('Widen',choose(equals('display','detail'),'split','maximize'),choose(equals('display','detail'),str('Workbench.Shared.ShowBoth'),str('Workbench.Shared.Widen')),event('show',choose(equals('display','detail'),'both','detail'))))
 const back:Placed=when(present('origin'),button('Back',bind('origin'),event('goBack')))
 const refresh:Placed=iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update'))
 const unread=(name:Str):Placed=>{
@@ -47,7 +46,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -70,7 +69,7 @@ const roleNames={Administrator:str('Workbench.UserManagement.Role.Administrator'
 const stateNames={Active:str('Workbench.UserManagement.State.Active'),Pending:str('Workbench.UserManagement.State.Pending'),Expired:str('Workbench.UserManagement.State.Expired'),Ended:str('Workbench.UserManagement.State.Ended')} as const
 const roleLabel=(path:string)=>choose(equals(path,'Administrator'),str('Workbench.UserManagement.Role.Administrator'),choose(equals(path,'Manager'),str('Workbench.UserManagement.Role.Manager'),str('Workbench.UserManagement.Role.Developer')))
 const stateLabel=(path:string)=>choose(equals(path,'Active'),str('Workbench.UserManagement.State.Active'),choose(equals(path,'Pending'),str('Workbench.UserManagement.State.Pending'),choose(equals(path,'Expired'),str('Workbench.UserManagement.State.Expired'),str('Workbench.UserManagement.State.Ended'))))
-const stateTone=(path:string)=>choose(equals(path,'Active'),'Success',choose(equals(path,'Pending'),'Warning',choose(equals(path,'Expired'),'Error','Muted')))
+const stateTone=(path:string)=>choose(equals(path,'Active'),'Success',choose(equals(path,'Pending'),'Warning',choose(equals(path,'Expired'),'Error','Quiet')))
 /** 確認の間に対象か権限が変わったとき。 */
 const changed=str('Workbench.UserManagement.Changed')
 const blank={name:'',role:'Developer',address:''} as const
@@ -89,9 +88,9 @@ const records=(id:string,of:string):Placed=>listOf(id,str('Workbench.UserManagem
 const detailReading:Placed={...sections('UserSections',str('Workbench.UserManagement.Sections'),bind('selectedId'),[
  {id:'base',title:str('Workbench.UserManagement.Section.Base'),content:[
   pairs('BasePairs',pair('UserRole',str('Workbench.UserManagement.Role'),roleLabel('user.role')),pair('UserStateNow',str('Workbench.UserManagement.State'),stateLabel('user.state')),{...pair('Manages',str('Workbench.UserManagement.Manages'),choose(equals('user.manages','Confirmed'),str('Workbench.UserManagement.Manages.Yes'),str('Workbench.UserManagement.Manages.No'))),when:present('user.manages')}),
-  muted('RoleNote',str('Workbench.UserManagement.RoleNote')),
+  secondary('RoleNote',str('Workbench.UserManagement.RoleNote')),
   when(bind('last'),paragraph('LastNote',str('Workbench.UserManagement.Last'))),
-  when(all(not('changeable'),not('last')),muted('RoleDenied',str('Workbench.UserManagement.RoleDenied')))
+  when(all(not('changeable'),not('last')),secondary('RoleDenied',str('Workbench.UserManagement.RoleDenied')))
  ]},
  {id:'login',title:str('Workbench.UserManagement.Section.Login'),content:[
   pairs('LoginPairs',pair('Address',str('Workbench.UserManagement.Address'),bind('user.address')),pair('RegisteredBy',str('Workbench.UserManagement.RegisteredBy'),bind('user.registeredBy')),pair('RegisteredAt',str('Workbench.UserManagement.RegisteredAt'),bind('user.registeredAt'))),
@@ -99,12 +98,12 @@ const detailReading:Placed={...sections('UserSections',str('Workbench.UserManage
   {group:[
    pair('Until',str('Workbench.UserManagement.Until'),bind('user.until')),
    paragraph('InviteNote',str('Workbench.UserManagement.Invite.Note')),
-   identifier('SignInUrl',bind('model.url')),
+   {part:'SignInUrl',of:'Identifier.Primary',props:{value:bind('model.url'),essential:true}},
    when(administrator,frame('InviteActs',row,[
     button('Extend',str('Workbench.UserManagement.Extend'),event('extend'),{disabled:present('pending')}),
     button('Withdraw',str('Workbench.UserManagement.Withdraw'),event('askWithdraw'),{disabled:present('pending')},'Danger')
    ])),
-   when(not(administrator),muted('InviteDenied',str('Workbench.UserManagement.Invite.Denied')))
+   when(not(administrator),secondary('InviteDenied',str('Workbench.UserManagement.Invite.Denied')))
   ],when:all(present('user.until'),any(equals('user.state','Pending'),equals('user.state','Expired')))}
  ]},
  {id:'leaving',title:str('Workbench.UserManagement.Section.Leaving'),content:[
@@ -116,14 +115,14 @@ const detailReading:Placed={...sections('UserSections',str('Workbench.UserManage
     button('ToRevocation',str('Workbench.UserManagement.ToRevocation'),event('leave',{to:'revocation',item:bind('user.id')}),undefined,'Danger')
    ])
   ],when:all(administrator,equals('user.state','Active'))},
-  when(all(administrator,not(equals('user.state','Active'))),muted('LeavingNone',str('Workbench.UserManagement.Leaving.None'))),
-  when(not(administrator),muted('LeavingDenied',str('Workbench.UserManagement.Leaving.Denied')))
+  when(all(administrator,not(equals('user.state','Active'))),secondary('LeavingNone',str('Workbench.UserManagement.Leaving.None'))),
+  when(not(administrator),secondary('LeavingDenied',str('Workbench.UserManagement.Leaving.Denied')))
  ]},
  {id:'history',title:str('Workbench.UserManagement.Records'),content:[records('UserRecords','own')]}
 ]),when:all(present('user'),reading)}
 const editor:Placed={part:'Editor',of:'Frame.Primary',when:any(equals('mode','edit'),equals('mode','register')),appearance:{Container:{WidthMode:'Fill',HeightMode:'Fill',Scroll:'Vertical',Gap:'L6',PaddingInline:'L6',PaddingBlock:'L6'}},children:[
  strong('EditorTitle',choose(equals('mode','edit'),str('Workbench.UserManagement.Edit'),str('Workbench.UserManagement.Register'))),
- when(equals('mode','register'),muted('RegisterNote',str('Workbench.UserManagement.Register.Note'))),
+ when(equals('mode','register'),secondary('RegisterNote',str('Workbench.UserManagement.Register.Note'))),
  field('FormName',str('Workbench.UserManagement.Name'),'TextField.Primary',{value:bind('form.name'),onChange:event('fill','name',raised()),invalid:present('nameProblem'),error:bind('nameProblem')},true),
  when(equals('mode','register'),field('FormAddress',str('Workbench.UserManagement.Address.Field'),'TextField.Primary',{value:bind('form.address'),onChange:event('fill','address',raised()),invalid:present('addressProblem'),error:bind('addressProblem')},true)),
  field('FormRole',str('Workbench.UserManagement.Role'),'Select.Primary',{value:bind('form.role'),options:bind('roleChoices'),onChange:event('fill','role',raised()),description:str('Workbench.UserManagement.RoleNote')}),
@@ -134,11 +133,10 @@ const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbe
  frame('DetailTop',line,[
   {...badge('DetailState',stateLabel('user.state'),stateTone('user.state')),when:all(present('user'),not(equals('mode','register')))},
   frame('DetailActs',{...row,Gap:'L3'},[
-   when(all(present('user'),reading,'changeable',equals('user.state','Active'),not(present('pending'))),button('Edit',str('Workbench.UserManagement.Edit'),event('beginEdit'))),
-   widen
+   when(all(present('user'),reading,'changeable',equals('user.state','Active'),not(present('pending'))),button('Edit',str('Workbench.UserManagement.Edit'),event('beginEdit')))
   ])
  ]),
- when(all(present('user'),not(equals('mode','register'))),text('DetailTitle','HeadingSmall',bind('user.name'),{role:'Heading2'})),
+ when(all(present('user'),not(equals('mode','register'))),text('DetailTitle','HeadingSmall',bind('user.name'),{role:'Heading2',tone:'Strong'})),
  unsettled(),outcome
 ])]},children:[
  editor,detailReading,
@@ -154,7 +152,7 @@ const approvers:Placed=when(equals('view','approvers'),page('Approvers',str('Wor
   {part:'ApproverList',of:'List.Primary',props:{label:str('Workbench.UserManagement.Approver.List')},children:[{part:'ApproverItem',of:'ListItem.Primary',each:{of:bind('model.approval.approvers'),as:'x',key:bind('x.id')},props:{title:bind('x.name'),supporting:choose('x.valid',str('Workbench.UserManagement.Approver.Valid'),bind('x.reason'))},slots:{trailing:[badge('ApproverState',choose('x.valid',str('Workbench.UserManagement.Approver.Usable'),str('Workbench.UserManagement.Approver.Unusable')),choose('x.valid','Success','Warning'))]}}]}
  ],when:all(present('model.approval'),not(equals('mode','approvers')))},
  when(all(administrator,not(equals('mode','approvers'))),frame('ApproverActs',row,[button('EditApprovers',str('Workbench.UserManagement.Approver.Edit'),event('beginApprovers'),{disabled:present('pending')})])),
- when(not(administrator),muted('ApproverDenied',str('Workbench.UserManagement.Approver.Denied'))),
+ when(not(administrator),secondary('ApproverDenied',str('Workbench.UserManagement.Approver.Denied'))),
  {part:'ApproverEditor',of:'Frame.Primary',when:equals('mode','approvers'),appearance:{Container:{...stack,Gap:'L6'}},children:[
   {part:'People',of:'CheckboxGroup.Primary',props:{label:str('Workbench.UserManagement.Approver.People'),options:bind('people'),value:bind('named'),onChange:event('namePeople',raised())}},
   when(present('unusable'),{...paragraph('ApproverDropped',str('Workbench.UserManagement.Approver.Dropped',{names:bind('unusable')})),props:{role:'Status'}}),
@@ -171,7 +169,7 @@ const approvers:Placed=when(equals('view','approvers'),page('Approvers',str('Wor
 const history:Placed=when(equals('view','records'),page('History',str('Workbench.UserManagement.View.Records'),
  strong('ProcedureTitle',str('Workbench.UserManagement.Procedures')),
  listOf('Procedures',str('Workbench.UserManagement.Procedures'),'model.procedures',str('Workbench.UserManagement.NoProcedures'),{title:bind('x.title'),overline:bind('x.id'),supporting:bind('x.state'),onSelect:choose(administrator,event('openProcedure',bind('x.id')))}),
- when(not(administrator),muted('ProcedureDenied',str('Workbench.UserManagement.Procedures.Denied'))),
+ when(not(administrator),secondary('ProcedureDenied',str('Workbench.UserManagement.Procedures.Denied'))),
  strong('RecordTitle',str('Workbench.UserManagement.Records')),
  records('AllRecords','model.records')
 ))
@@ -179,6 +177,7 @@ export default {
  id:'SCR-000032',
  name:'UserManagement',
  types:{
+  Detail:{key:'text',value:'text'},
   LeavePurpose:['Move','SignOut'],
   View:views.map(x=>x.id),
   Status:['Ready','Loading','Failure','Denied'],
@@ -215,8 +214,7 @@ export default {
   FormPart:['name','role','address'],
   Mode:['none','edit','register','approvers'],
   Act:['Register','Withdraw'],
-  Result:{target:'text',text:'str'},
-  Display:['both','detail']
+  Result:{target:'text',text:'str'}
  },
  properties:{
   model:{type:'Model',note:'利用者と管理の記録。管理の資格を確かめた本人にだけ渡す。資格がないときは Denied とし、利用者の数も渡さない'},
@@ -224,8 +222,9 @@ export default {
   origin:{type:'str?',note:'元の画面へ戻る操作の文言。参照から着いたときだけ渡す'},
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'選択・条件・位置を覚える名前。本人が同じ間だけ、同じ名前を渡す'},
-  display:{type:'Display',state:true,default:'both',remember:'memoryId'},
-  view:{type:'View',state:true,default:'users',remember:'memoryId'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
+  initialView:{type:'text?',note:'最初の表示。別に開いた表示が、元の表示から始めるために使う。知らない値なら、いつもの最初の表示'},
+  view:{type:'View',state:true,initial:({initialView}:Pick<Scope,'initialView'>)=>views.find(x=>x.id===initialView)?.id??'users',remember:'memoryId'},
   query:{type:'text',state:true,default:'',remember:'memoryId'},
   roleTerm:{type:'text',state:true,default:'',remember:'memoryId',note:'絞り込む役割。空の文字はすべて'},
   stateTerm:{type:'text',state:true,default:'',remember:'memoryId',note:'絞り込む状態。空の文字はすべて'},
@@ -248,6 +247,7 @@ export default {
   shown:{type:'Shown[]',get:({model,query,roleTerm,stateTerm}:Scope):readonly Shown[]=>{const q=query.trim().toLowerCase();return model.users.filter(x=>(!roleTerm||x.role===roleTerm)&&(!stateTerm||x.state===stateTerm)&&(x.name+' '+x.address).toLowerCase().includes(q)).map(x=>({id:x.id,label:x.id===model.viewer?str('Workbench.UserManagement.Self',{name:x.name}):x.name,initials:x.initials,role:x.role,state:x.state,address:x.address}))}},
   selectedId:{type:'text',note:'選んだ利用者。まだ選んでいないときは、一覧の先頭',get:({arrival,fresh,chosenId,shown}:Scope)=>fresh&&arrival?arrival.item:chosenId??shown[0]?.id??''},
   step:{type:'number',note:'狭い幅で見せる段。0 は一覧、1 は詳細',get:({fresh,chosenStep}:Scope)=>fresh?1:chosenStep},
+  sides:{type:'SplitSwitcher.SplitShown',note:'いまの見せ方。一覧だけにしていても、別の画面から着いた対象は詳細も並べて見せる',get:({fresh,step,display}:Scope)=>fresh&&step>0&&display==='First'?'Both':display},
   user:{type:'User?',get:({model,selectedId}:Scope)=>model.users.find(x=>x.id===selectedId)},
   last:{type:'boolean',note:'管理できると確かめた、ただ一人の管理者か',get:({model,user}:Scope)=>!!user&&onlyManager(model.users,user)},
   changeable:{type:'boolean',note:'役割と表示名を変えられるか。管理者の登録を扱えるのは、管理者だけ',get:({model,user}:Scope)=>!!user&&mayHandle(model.role,user.role)},
@@ -256,7 +256,7 @@ export default {
   pending:{type:'Request[]',get:({model,place}:Scope)=>model.requests.filter(x=>x.target===place)},
   made:{type:'Request[]',note:'まだ対象のない、登録の依頼。登録の入力を開いている間は、入力の側に示す',get:({model,mode}:Scope)=>mode==='register'?[]:model.requests.filter(x=>x.target==='register')},
   notice:{type:'str?',get:({result,place}:Scope)=>result?.target===place?result.text:undefined},
-  told:{type:'str?',note:'一覧の側に示す結果。狭い幅で詳細が隠れているときと、対象がなくなったとき',get:({result,narrow,step,selectedId}:Scope)=>result&&(!result.target||narrow&&!step&&result.target===selectedId)?result.text:undefined},
+  told:{type:'str?',note:'一覧の側に示す結果。詳細が隠れているときと、対象がなくなったとき',get:({result,narrow,step,sides,selectedId}:Scope)=>result&&(!result.target||(narrow?!step:sides==='First')&&result.target===selectedId)?result.text:undefined},
   roleChoices:{type:'Choice[]',note:'割り当てられる役割。最後の管理者は、管理者のまま変えられない',get:({model,mode,last}:Scope)=>roles.filter(x=>mayHandle(model.role,x)&&(mode!=='edit'||!last||x==='Administrator')).map(id=>({id,label:roleNames[id]}))},
   roleTerms:{type:'Choice[]',get:()=>[{id:'',label:str('Workbench.UserManagement.AllRoles')},...roles.map(id=>({id,label:roleNames[id]}))]},
   stateTerms:{type:'Choice[]',get:()=>[{id:'',label:str('Workbench.UserManagement.AllStates')},...(['Active','Pending','Expired','Ended'] as const).map(id=>({id,label:stateNames[id]}))]},
@@ -280,11 +280,13 @@ export default {
   execute:{args:['Command'],returns:'Outcome',note:'登録・編集・期限の更新・取り消し・承認者の指定と、結果の照会の要求。渡す側は、本人の明示の確認と今の権限を確かめ直す。成立したら model を替え、対象か権限が変わっていれば何もせずに Refused と理由を返す。結果が分からなければ Unknown とし、model.requests に加える。編集の間に版が進んで断るときは、理由に、欄を閉じて開き直すと最新の内容から書き直せることを含める'},
   refresh:{returns:'boolean',note:'最新の記録を取り直す要求。取り直せたら true'},
   open:{args:['Reference'],note:'交代・緊急失効・利用終了の画面へ進む要求'},
-  goBack:{note:'元の画面へ戻る要求'}
+  goBack:{note:'元の画面へ戻る要求'},
+  detach:{args:['Detail[]'],note:'表示と、選択中の利用者を添えて、同じ画面を別に開くよう求める'}
  },
  methods:{
-  show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
-  keep:{args:['text','number'],note:'利用者の選択として覚える',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken}:Methods,id:string,step:number)=>{setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
+  show:{args:['SplitSwitcher.SplitShown'],run:({fresh,selectedId,step,keep,setDisplay}:Methods,to:Methods['display'])=>{if(fresh)keep(selectedId,step);setDisplay(to)}},
+  reveal:{args:['SplitSwitcher.SplitShown'],note:'広い幅で、その側を隠しているときは、並べた表示へ戻す。入力・結果・焦点を、隠れた側に残さない',run:({narrow,sides,setDisplay}:Methods,side:Methods['display'])=>{if(!narrow&&sides!=='Both'&&sides!==side)setDisplay('Both')}},
+  keep:{args:['text','number'],note:'利用者の選択として覚える',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken,sides,display,setDisplay}:Methods,id:string,step:number)=>{if(sides!==display)setDisplay(sides);setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
   search:{args:['text'],note:'条件を変える。選んでいる利用者は、条件から外れても替えない',run:({selectedId,step,keep,setQuery}:Methods,value:string)=>{keep(selectedId,step);setQuery(value)}},
   filterRole:{args:['text'],run:({selectedId,step,keep,setRoleTerm}:Methods,id:string)=>{keep(selectedId,step);setRoleTerm(id)}},
   filterState:{args:['text'],run:({selectedId,step,keep,setStateTerm}:Methods,id:string)=>{keep(selectedId,step);setStateTerm(id)}},
@@ -306,11 +308,11 @@ export default {
   leave:{args:['Reference'],note:'手続きへ移る前に、いまの選択を覚える',run:({selectedId,keep,open}:Methods,to:Reference)=>{keep(selectedId,1);open(to)}},
   openProcedure:{args:['text'],run:({model,open}:Methods,id:string)=>{const x=model.procedures.find(p=>p.id===id);if(x)open({to:x.kind,item:x.user})}},
   begin:{args:['Mode'],run:({model,setSeen,setMode,setChecked,setFailure,setSent,setResult}:Methods,mode:Methods['mode'])=>{setSeen(model.revision);setChecked(false);setSent(undefined);setFailure(undefined);setResult(undefined);setMode(mode)}},
-  beginEdit:{run:({user,keep,setForm,begin,afterUpdate,children}:Methods)=>{
+  beginEdit:{run:({user,keep,setForm,begin,afterUpdate,reveal,children}:Methods)=>{
    if(!user)return
-   keep(user.id,1);setForm({name:user.name,role:user.role,address:user.address});begin('edit');afterUpdate(()=>children.Editor?.focus())
+   keep(user.id,1);setForm({name:user.name,role:user.role,address:user.address});begin('edit');reveal('Second');afterUpdate(()=>children.Editor?.focus())
   }},
-  beginRegister:{run:({selectedId,keep,setForm,begin,afterUpdate,children}:Methods)=>{keep(selectedId,1);setForm(blank);begin('register');afterUpdate(()=>children.Editor?.focus())}},
+  beginRegister:{run:({selectedId,keep,setForm,begin,afterUpdate,reveal,children}:Methods)=>{keep(selectedId,1);setForm(blank);begin('register');reveal('Second');afterUpdate(()=>children.Editor?.focus())}},
   beginApprovers:{note:'承認できなくなった人は、選択から外して名前を示す',run:({model,people,setUnusable,setNamed,setNeeded,setBasis,begin,afterUpdate,children}:Methods)=>{
    const now=model.approval,able=now?.approvers.filter(x=>x.valid&&people.some(y=>y.id===x.id))??[]
    setUnusable(now?.approvers.filter(x=>!able.includes(x)).map(x=>x.name).join('、')??'')
@@ -321,7 +323,7 @@ export default {
   chooseNeeded:{args:['text'],run:({setNeeded}:Methods,id:string)=>setNeeded(id)},
   writeBasis:{args:['text'],run:({setBasis}:Methods,value:string)=>setBasis(value)},
   askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('Discard',{next:''});else close()}},
-  close:{note:'入力を閉じ、元の内容へ戻る',run:({setMode,setFailure,afterUpdate,children}:Methods)=>{setMode('none');setFailure(undefined);afterUpdate(()=>(children.Detail??children.Approvers)?.focus())}},
+  close:{note:'入力を閉じ、元の内容へ戻る',run:({setMode,setFailure,afterUpdate,reveal,children}:Methods)=>{setMode('none');setFailure(undefined);reveal('Second');afterUpdate(()=>(children.Detail??children.Approvers)?.focus())}},
   submit:{note:'入力を確かめる。役割が変わる登録・編集は、変わるものを示して確かめてから求める',run:({mode,form,model,user,named,over,basis,pending,setChecked,ask,run,close}:Methods)=>{
    if(pending.length)return
    setChecked(true)
@@ -333,38 +335,39 @@ export default {
    else if(form.name.trim()===user.name)close()
    else run()
   }},
-  run:{note:'確かめた入力で求める。入力の間に権限が変わっていれば、求めない',run:({mode,form,model,user,named,needed,over,basis,seen,execute,keep,close,setSent,setFailure,setResult,afterUpdate,children}:Methods)=>{
+  run:{note:'確かめた入力で求める。入力の間に権限が変わっていれば、求めない',run:({mode,form,model,user,named,needed,over,basis,seen,execute,keep,close,setSent,setFailure,setResult,afterUpdate,reveal,children}:Methods)=>{
    if(mode==='none'||mode==='edit'&&!user||mode==='approvers'&&over)return
    if(mode==='approvers'?model.role!=='Administrator':!mayHandle(model.role,form.role)||mode==='edit'&&!!user&&!mayHandle(model.role,user.role)){setFailure(changed);return}
    const r=mode==='register'?execute({do:'register',name:form.name.trim(),address:form.address.trim(),role:form.role})
     :mode==='approvers'?execute({do:'nameApprovers',people:named,needed:named.length?Number(needed):0,basis:named.length?basis.trim():'',revision:seen})
     :execute({do:'edit',user:user?.id??'',name:form.name.trim(),role:form.role,revision:seen})
-   if(r.status!=='Done'){setSent(r.request);setFailure(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);if(r.status==='Unknown')afterUpdate(()=>(children.Editor??children.Approvers)?.focus());return}
+   if(r.status!=='Done'){setSent(r.request);setFailure(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);if(r.status==='Unknown'){reveal('Second');afterUpdate(()=>(children.Editor??children.Approvers)?.focus())}return}
    if(r.created)keep(r.created,1)
    setResult({target:mode==='approvers'?'approvers':r.created??user?.id??'',text:r.text});close()
   }},
-  finish:{args:['Outcome','text'],note:'詳細から求めた操作の結果を示す',run:({setResult,keep,afterUpdate,children}:Methods,r:Readonly<{status:string;text:string}>,target:string)=>{
+  finish:{args:['Outcome','text'],note:'詳細から求めた操作の結果を示す',run:({setResult,keep,afterUpdate,reveal,children}:Methods,r:Readonly<{status:string;text:string}>,target:string)=>{
    setResult({target,text:r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text})
    if(!target)keep('',0)
-   afterUpdate(()=>(target?children.Detail:children.Listing)?.focus())
+   reveal(target?'Second':'First');afterUpdate(()=>(target?children.Detail:children.Listing)?.focus())
   }},
   extend:{run:({user,model,pending,execute,finish}:Methods)=>{if(user&&!pending.length)finish(execute({do:'extend',user:user.id,revision:model.revision}),user.id)}},
   askWithdraw:{run:({user,model,ask}:Methods)=>{if(user)ask('ConfirmRegistration',{act:'Withdraw',revision:model.revision,user:user.id,name:user.name,address:user.address,role:user.role})}},
-  inquire:{args:['text'],note:'結果が分からない依頼を照会する。いまの入力から出した依頼だけで閉じ、以前の依頼は結果だけを示して入力を残す',run:({execute,mode,made,sent,place,keep,setSent,setFailure,setResult,close,afterUpdate,children}:Methods,id:string)=>{
+  inquire:{args:['text'],note:'結果が分からない依頼を照会する。いまの入力から出した依頼だけで閉じ、以前の依頼は結果だけを示して入力を残す',run:({execute,mode,made,sent,place,keep,setSent,setFailure,setResult,close,afterUpdate,reveal,children}:Methods,id:string)=>{
    const own=mode!=='none'&&id===sent,at=made.some(x=>x.id===id)?'':place,r=execute({do:'inquire',request:id})
    if(r.status==='Unknown'){if(own)setFailure(str('Workbench.Shared.StillUnsure'));else setResult({target:at,text:str('Workbench.Shared.StillUnsure')});return}
    if(own){
     setSent(undefined)
-    if(r.status!=='Done'){setFailure(r.text);afterUpdate(()=>(children.Editor??children.Approvers)?.focus());return}
+    if(r.status!=='Done'){setFailure(r.text);reveal('Second');afterUpdate(()=>(children.Editor??children.Approvers)?.focus());return}
     if(r.created)keep(r.created,1)
     setResult({target:r.created??place,text:r.text});close();return
    }
    if(r.created&&mode==='none')keep(r.created,1)
    setResult({target:mode==='none'?r.created??at:at,text:r.text})
-   if(mode==='none')afterUpdate(()=>(r.created||at?children.Detail??children.Approvers:children.Listing)?.focus())
+   if(mode==='none'){reveal(r.created||at?'Second':'First');afterUpdate(()=>(r.created||at?children.Detail??children.Approvers:children.Listing)?.focus())}
   }},
+  detachView:{note:'入力と確認は渡さない',run:({view,selectedId,detach}:Methods)=>detach([{key:'state',value:view},...view==='users'&&selectedId?[{key:'item',value:selectedId}]:[]])},
   update:{run:({refresh:again,place,setResult}:Methods)=>{const ok=again();setResult({target:place,text:ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed')})}},
-  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,view,step,children}:Methods)=>(view==='approvers'?children.Approvers:view==='records'?children.History:narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()}
+  focus:{public:true,note:'内容へ焦点を移す',run:({narrow,view,step,children,sides}:Methods)=>(view==='approvers'?children.Approvers:view==='records'?children.History:(narrow?!step:sides==='First')?children.Listing:children.Detail??children.Listing)?.focus()}
  },
  guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
  asking:{resets:['memoryId']},
@@ -399,14 +402,18 @@ export default {
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow'),panel:{name:'UsersView',value:bind('view')}},slots:{
    title:[text('Title','HeadingLarge',name,{lines:'Keep'})],
    views:[when(ready,{part:'Views',of:'Tabs.Primary',props:{label:str('Workbench.UserManagement.View.Label'),options:views,value:bind('view'),onChange:event('changeView'),panel:'UsersView'}})],
-   actions:[frame('Tools',{...row,Gap:'L3'},[back,when(all(ready,reading,equals('view','users'),not(equals('model.role','Developer'))),button('Create',str('Workbench.UserManagement.Register'),event('beginRegister'))),refresh])],
+   actions:[frame('Tools',{...row,Gap:'L3'},[back,when(all(ready,reading,equals('view','users'),not(equals('model.role','Developer'))),button('Create',str('Workbench.UserManagement.Register'),event('beginRegister'))),refresh,
+    when(all(ready,not('narrow')),iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'))),
+    when(all(ready,equals('view','users'),not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.UserManagement.List'),second:str('Workbench.UserManagement.Detail'),value:bind('sides'),onChange:event('show')}})
+   ])],
    filter:[when(all(ready,equals('view','users'),any(not('narrow'),equals('step',0))),{part:'Filter',of:'FilterBar.Primary',props:{label:str('Workbench.UserManagement.Search'),keepClear:true,value:bind('query'),onChange:event('search'),reset:choose('filtered',event('clearTerms')),shown:bind('shown.length'),total:bind('model.users.length')},children:[
     {part:'ByRole',of:'Select.Compact',props:{label:str('Workbench.UserManagement.Role'),value:bind('roleTerm'),options:bind('roleTerms'),onChange:event('filterRole')}},
     {part:'ByState',of:'Select.Compact',props:{label:str('Workbench.UserManagement.State'),value:bind('stateTerm'),options:bind('stateTerms'),onChange:event('filterState')}}
    ]})],
    children:[
     {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:all(ready,equals('view','users')),props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
-     {name:str('Workbench.UserManagement.List'),min:30,visibility:choose('narrow','Visible',choose(equals('display','detail'),'Collapsed','Visible'))},{name:str('Workbench.UserManagement.Detail'),min:30}
+     {name:str('Workbench.UserManagement.List'),min:30,visibility:choose(all(not('narrow'),equals('sides','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.UserManagement.Detail'),min:30,visibility:choose(all(not('narrow'),equals('sides','First')),'Collapsed','Visible')}
     ]},children:[listing,detail]},
     {group:[approvers,history],when:ready},
     unread(name)

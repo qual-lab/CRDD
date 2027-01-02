@@ -9,10 +9,16 @@ import { base, prefix, roles } from "@product/roles";
 import { idOf, type Node, type Role, within } from "../contracts/attributes.ts";
 import {
   aliasOf,
+  contrast,
   type Formula,
+  linear,
+  materialsOf,
   none,
+  over,
   type RGBA,
+  reached,
   rgb,
+  settle,
 } from "../contracts/color.ts";
 import { must } from "../contracts/must.ts";
 import type { Measure } from "../contracts/policy.ts";
@@ -27,6 +33,7 @@ import {
 import { logical } from "../registry/logical.ts";
 import type { Resolved } from "./resolve.ts";
 
+export { contrast, over };
 type Theme = Pick<
   Resolved["semantic"][string][string],
   "tokens" | "usage" | "declarations" | "links" | "formulas" | "open"
@@ -66,6 +73,8 @@ export type Definition = {
   key: string;
   alias: string;
   formula?: Formula;
+  /** 面との対比で割合を決めた式の、使った割合と対比。届かなければその理由。 */
+  reached?: string;
   /** theme はテーマかブランドのファイル、standard は共通の定義で決まった値。 */
   from: "theme" | "standard";
 };
@@ -103,8 +112,6 @@ export type Decor = {
   from: readonly string[];
 };
 export type Lch = readonly [number, number, number];
-const linear = (v: number) =>
-  v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 function oklab(c: RGBA) {
   const [r, g, b] = c.components.map(linear) as [number, number, number];
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
@@ -125,36 +132,11 @@ export function lch(c: RGBA): Lch {
     ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360,
   ];
 }
-/** 前景を下地に重ねた色。sRGB の成分のまま重ねる（ブラウザーの通常の重ね方と同じ）。 */
-export const over = (top: RGBA, under: RGBA): RGBA => {
-  const alpha = top.alpha + under.alpha * (1 - top.alpha);
-  return {
-    colorSpace: "srgb",
-    components: top.components.map((v, i) =>
-      alpha
-        ? (v * top.alpha +
-            must(under.components[i]) * under.alpha * (1 - top.alpha)) /
-          alpha
-        : 0,
-    ),
-    alpha,
-  };
-};
 /** 不透明な2色の差。OKLab の直線距離。 */
 export function distance(a: RGBA, b: RGBA) {
   const x = oklab(a),
     y = oklab(b);
   return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
-}
-/** WCAG 2.2 のコントラスト比。どちらも不透明な色で渡す。 */
-export function contrast(a: RGBA, b: RGBA) {
-  const [x, y] = [a, b]
-    .map((c) => {
-      const [r, g, bl] = c.components.map(linear) as [number, number, number];
-      return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-    })
-    .sort((p, q) => q - p) as [number, number];
-  return (x + 0.05) / (y + 0.05);
 }
 /** 候補に挙げる基準。合否ではなく、見直しの起点を絞る値。 */
 export const limits = {
@@ -249,6 +231,9 @@ export function palette(input: Input, brand: string, theme: string) {
       key: colorKey(color),
       alias: kind === "alias" ? must(must(m.links[id])[0]) : "",
       ...(formula ? { formula } : {}),
+      ...(formula?.against
+        ? { reached: reached(formula, settle(formula, valueAt)) }
+        : {}),
       from:
         changed[id] || (id.startsWith(prefix) && required(id))
           ? "theme"
@@ -341,10 +326,10 @@ export function palette(input: Input, brand: string, theme: string) {
       (a, b) => b.cells.length - a.cells.length || (a.id < b.id ? -1 : 1),
     );
   // 使われた定義。経路の途中と、式の材料までたどる。
-  const reached = new Set<string>();
+  const used = new Set<string>();
   const reach = (id: string) => {
-    if (reached.has(id)) return;
-    reached.add(id);
+    if (used.has(id)) return;
+    used.add(id);
     for (const to of m.links[id] ?? []) reach(to);
   };
   for (const c of all) for (const id of c.route) reach(id);
@@ -369,8 +354,8 @@ export function palette(input: Input, brand: string, theme: string) {
       levels.set(hex(s.color), [...(levels.get(hex(s.color)) ?? []), s]);
   const materials = definitions.flatMap((d) =>
     d.formula
-      ? [d.formula.mix[0], d.formula.mix[2]].flatMap((x) =>
-          x && "color" in x ? [{ id: d.id, color: x.color }] : [],
+      ? materialsOf(d.formula).flatMap((x) =>
+          "color" in x ? [{ id: d.id, color: x.color }] : [],
         )
       : [],
   );
@@ -402,7 +387,7 @@ export function palette(input: Input, brand: string, theme: string) {
     mark,
     cells,
     colors,
-    reached,
+    reached: used,
     materials,
     /** 層を持つ塗りの使用箇所と、その構成色。 */
     layered,
@@ -416,7 +401,7 @@ export function palette(input: Input, brand: string, theme: string) {
     /** 同じ RGB で不透明度だけが違う色のまとまり（8ビットの表示色が同じもの）。 */
     levels: [...levels.values()].filter((l) => l.length > 1),
     unused: definitions.filter(
-      (d) => d.id.startsWith(prefix) && !reached.has(d.id),
+      (d) => d.id.startsWith(prefix) && !used.has(d.id),
     ),
   };
 }
@@ -450,8 +435,8 @@ export function trail(p: Palette, id: string): Trail {
     kind: d.kind,
     ...(d.formula ? { formula: d.formula } : {}),
     next: d.formula
-      ? [d.formula.mix[0], d.formula.mix[2]].flatMap((x) =>
-          !x ? [] : "ref" in x ? [trail(p, x.ref)] : [{ color: x.color }],
+      ? materialsOf(d.formula).flatMap((x) =>
+          "ref" in x ? [trail(p, x.ref)] : [{ color: x.color }],
         )
       : d.alias
         ? [trail(p, d.alias)]
@@ -588,7 +573,7 @@ export type Pair = {
   place: string;
   kind: Measure;
   ratio: number | null;
-  /** 下地が場所で変わるときの、一色の下地での参考値。基準を満たすかの判断には使わない。 */
+  /** 下地が場所で変わるときの一色の下地での値か、付随・装飾の色の値。基準を満たすかの判断には使わない。 */
   reference?: number;
   need: number;
   reason: string;
@@ -664,6 +649,12 @@ function faceOf(node: Node): string {
   const child = node.root && logical.nodes.get(must(node.uses.get(node.root)));
   return child ? `${node.root}.${faceOf(child)}` : "Background";
 }
+const incidental = "付随・装飾の色：読み取りと操作に必要な所には使わない";
+/** 経路のどこかで、付随・装飾にだけ使う共通の役割へ着くか。 */
+const isIncidental = (route: readonly string[]) =>
+  route.some(
+    (id) => id.startsWith(prefix) && roles[id.slice(prefix.length)]?.incidental,
+  );
 const notText: Readonly<Record<string, string>> = {
   Line: "枠・線：部品を見分けるのに必要かどうかが、定義から決まらない",
   Ring: "焦点と一致箇所の枠：周りの面が、置いた場所で決まる（共通の面との比は「焦点の線」で評価）",
@@ -933,7 +924,12 @@ export function contrasts(p: Palette): { pairs: Pair[]; shared: number } {
       const place = [one.owner, one.variant, one.part, state]
         .filter(Boolean)
         .join(" / ");
-      const put = (ratio: number | null, reason: string, back = b?.id ?? "") =>
+      const put = (
+        ratio: number | null,
+        reason: string,
+        back = b?.id ?? "",
+        reference?: number,
+      ) =>
         out.push({
           id: `${k} ${state}`,
           front: f.id,
@@ -942,6 +938,7 @@ export function contrasts(p: Palette): { pairs: Pair[]; shared: number } {
           place,
           kind,
           ratio,
+          ...(reference === undefined ? {} : { reference }),
           need,
           reason,
         });
@@ -960,12 +957,13 @@ export function contrasts(p: Palette): { pairs: Pair[]; shared: number } {
       else if (!ground) put(null, "部品の中に面がない：置いた場所の面で決まる");
       else if (land.varied) put(null, land.varied);
       else if (ground.alpha < 1) put(null, clear(ground.alpha));
-      else
-        put(
-          contrast(over(top, ground), ground),
-          "",
-          land?.own.alpha === 0 && land.below ? land.below.id : must(b).id,
-        );
+      else {
+        const ratio = contrast(over(top, ground), ground),
+          back =
+            land?.own.alpha === 0 && land.below ? land.below.id : must(b).id;
+        if (isIncidental(f.route)) put(null, incidental, back, ratio);
+        else put(ratio, "", back);
+      }
     }
   }
   for (const c of holds(p)) {
@@ -1045,6 +1043,10 @@ export const methodOf = (d: Definition) =>
             !x || typeof x === "number" ? x : "ref" in x ? x.ref : "色",
           ),
           !!d.formula.opaque,
+          d.formula.against?.least,
+          ...(d.formula.against?.on ?? []).map((x) =>
+            "ref" in x ? x.ref : "色",
+          ),
         ]
       : []),
   ].join(" ");

@@ -10,23 +10,11 @@
  * 色はデータに応じた動的な値であり、Token にはしない（Token はキー色だけで、呼び出す部品の定義が持つ）。
  * 系列ごとの色を固定の Token にしない。意味色を明示した系列は上書きしない。
  *
- * 調整後 D3（seriesColors）：キー色と描画面から作る。旧来の10色（seriesPalette）を基礎に、描画面の明暗で明度・彩度を整え、
- * D3 の色相差で回し、全体の明度・彩度の平均へ寄せる。各段で sRGB の色域へ収め（彩度×0.97）、8bit に丸め、描画面との対比を確保する。
+ * 色相はキー色からの差、彩度はキー色の鮮やかさ、明度は描く形（線か面か）と描画面の明暗で決め、
+ * sRGB の色域へ収め（彩度×0.97）、8bit に丸め、描画面との対比を確保する。
  */
-const hueShift = [0, 155, -77, 92, -142, 46, -36, 126, -111, 180];
-const lightShift = [
-  0, 0.065, -0.072, -0.125, 0.024, 0.107, -0.11, -0.046, 0.104, -0.105,
-];
-const darkShift = [
-  0, 0.096, 0.131, -0.034, 0.025, 0.135, 0.04, 0.113, -0.042, -0.056,
-];
-const chromaFactor = [1, 1.15, 1, 1.1, 1.1, 0.78, 1.23, 1, 0.84, 1.13];
-
-/** 表で決まる系列の数。これを超える系列は、表を一周するごとに色相を 360/表の数/2 ずつずらして作る（識別の限界は記録を参照）。 */
 import type { Color } from "./color.ts";
 import { must } from "./must.ts";
-const seriesTableSize = hueShift.length;
-
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
 const toLinear = (c: number) =>
@@ -96,38 +84,12 @@ const hex = (c: number[]) =>
     .join("")
     .toUpperCase();
 
-/** 旧来の手順（キー色だけから作る10色の基礎）。調整後 D3 の配色（seriesColors）の入力に使う。先頭はキー色そのもの。 */
-function seriesPalette(key: string, count: number): string[] {
-  const rgb = hexToRgb(key),
-    [L, C, H] = rgbToOklch(rgb),
-    light = L > 0.65;
-  const baseL = light ? clamp(L, 0.72, 0.82) : clamp(L, 0.46, 0.55),
-    baseC = clamp(C * 1.15, 0.095, 0.2);
-  const out: string[] = [];
-  for (let i = 0; i < count; i++) {
-    if (i === 0) {
-      out.push(hex(rgb.map(toLinear)));
-      continue;
-    }
-    const k = i % seriesTableSize,
-      lap = Math.floor(i / seriesTableSize);
-    const l = clamp(baseL + must((light ? lightShift : darkShift)[k]), 0, 1),
-      h = (H + must(hueShift[k]) + (lap * 180) / seriesTableSize + 360) % 360;
-    let c = baseC * must(chromaFactor[k]),
-      lin = oklchToLinear(l, c, h);
-    while (!inGamut(lin) && c > 0.001) {
-      c *= 0.97;
-      lin = oklchToLinear(l, c, h);
-    }
-    out.push(hex(lin));
-  }
-  return out;
-}
-
 const luminance = (c: number[]) =>
   0.2126 * must(c[0]) + 0.7152 * must(c[1]) + 0.0722 * must(c[2]);
 const contrast = (a: number, b: number) =>
   (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+/** 描画面を暗いとみなすか。白と黒のどちらでも対比を取れる境目で分ける。 */
+const isDark = (ground: number) => ground < 0.179;
 type Lch = { L: number; C: number; H: number; hex: string };
 /** 色域へ収め（彩度×0.97）、8bit に丸め、描画面との対比が min 未満なら明度を 0.003 ずつ動かして解き直す。結果は丸めた色の OKLCH。 */
 function resolve(
@@ -155,71 +117,55 @@ function resolve(
   }
   throw new Error("描画面との対比を確保できません");
 }
-/** D3 の色相差（キー色の色相を基準）。 */
-const d3Hue = [0, -75, 105, 165, -115, 35, -155, -38, 135, 70];
-/** 調整後 D3 の系列の色。先頭の色は系列の数で変わらず、系列が増えても前の色は変わらない。11色目からは10色ごとに色相を 18 度ずつずらす。 */
+/** 描く形。Line は細い線と点、Bar は棒のように広い面。 */
+export type SeriesShape = "Line" | "Bar";
+/** キー色の色相からの差。隣り合う系列の色相が近づかない順に並べる。 */
+const hueStep = [0, -62, 84, 179, -123, 42, -152, -31, 131, -92];
+/** 系列ごとの明度。線は描画面との差を、面は落ち着いた濃さと隣との差を優先する。 */
+const lightness: Readonly<
+  Record<SeriesShape, Readonly<Record<"dark" | "light", readonly number[]>>>
+> = {
+  Line: {
+    dark: [0.68, 0.77, 0.7, 0.73, 0.76, 0.74, 0.67, 0.79, 0.69, 0.72],
+    light: [0.53, 0.51, 0.56, 0.54, 0.54, 0.49, 0.57, 0.5, 0.55, 0.52],
+  },
+  Bar: {
+    dark: [0.57, 0.72, 0.61, 0.75, 0.68, 0.6, 0.72, 0.56, 0.7, 0.62],
+    light: [0.56, 0.65, 0.54, 0.68, 0.6, 0.52, 0.66, 0.57, 0.64, 0.55],
+  },
+};
+/** 一周した後の系列の、色相と明度のずらし。 */
+const lapHue = 13;
+const lapLight = 0.05;
+/** 色味のない元の色（白・灰・黒）に使う色相。色相を決められないためで、先頭の系列は色味のないままにする。 */
+const neutralHue = 250;
+/** 系列の色。先頭の色は系列の数で変わらず、系列が増えても前の色は変わらない。表の数を超えた系列は、色相と明度をずらして作る。 */
 export function seriesColors(
   key: string,
   surface: string,
   count: number,
+  shape: SeriesShape,
 ): string[] {
-  const keyRgb = hexToRgb(key),
-    keyHue = rgbToOklch(keyRgb)[2],
+  const [, chroma, hue] = rgbToOklch(hexToRgb(key)),
     ground = luminance(hexToRgb(surface).map(toLinear)),
-    dark = ground < 0.4,
-    sign = dark ? -1 : 1,
-    min = 3;
-  const base = seriesPalette(key, seriesTableSize).map((c) =>
-    rgbToOklch(hexToRgb(c)),
-  );
-  const cols = base.map(
-    ([L, C, H]) =>
-      [L + sign * 0.1325, C * 0.755, H] as [number, number, number],
-  );
-  const first = resolve(...must(cols[0]), ground, dark, min),
-    h0 = first.H;
-  const fix = (i: number, L: number, H: number) => {
-    const r = resolve(L, must(cols[i])[1], H, ground, dark, min);
-    cols[i] = [r.L, r.C, r.H];
-  };
-  cols[0] = [first.L, first.C, first.H];
-  fix(1, first.L + sign * 0.02, 294 + (h0 - 235) * 0.25);
-  fix(3, must(cols[3])[0], 73 + (h0 - 235) * 0.25);
-  for (const i of [2, 4, 5, 6, 7, 8, 9]) {
-    const r = resolve(...must(cols[i]), ground, dark, min);
-    cols[i] = [r.L, r.C, r.H];
-  }
-  const hue = (i: number, lap = 0) =>
-    (keyHue + must(d3Hue[i]) + (lap * 180) / seriesTableSize + 360) % 360;
-  const once = cols.map((c, i) =>
-    i === 0 ? first : resolve(c[0], c[1], hue(i), ground, dark, min),
-  );
-  const mL = once.reduce((a, r) => a + r.L, 0) / once.length,
-    mC = once.reduce((a, r) => a + r.C, 0) / once.length;
-  const tone = once.map((r, i) =>
-    i === 0
-      ? r
-      : resolve(
-          r.L + (mL - r.L) * 0.35,
-          r.C + (mC - r.C) * 0.35,
-          hue(i),
-          ground,
-          dark,
-          min,
-        ),
-  );
-  const out: string[] = [];
-  for (let i = 0; i < count; i++) {
-    const k = i % seriesTableSize,
-      lap = Math.floor(i / seriesTableSize),
-      t = must(tone[k]);
-    out.push(
-      lap === 0 ? t.hex : resolve(t.L, t.C, hue(k, lap), ground, dark, min).hex,
-    );
-  }
-  return out;
+    dark = isDark(ground),
+    levels = lightness[shape][dark ? "dark" : "light"],
+    vivid = clamp(0.088 + chroma * 0.12, 0.088, 0.115),
+    from = chroma < 0.02 ? neutralHue : hue;
+  return Array.from({ length: count }, (_, i) => {
+    const k = i % hueStep.length,
+      lap = Math.floor(i / hueStep.length);
+    return resolve(
+      must(levels[k]) + (lap % 2 ? (dark ? lapLight : -lapLight) : 0),
+      i ? vivid : Math.min(chroma, vivid) * 0.9,
+      (from + must(hueStep[k]) + lap * lapHue + 360) % 360,
+      ground,
+      dark,
+      3,
+    ).hex;
+  });
 }
-/** 構文の色の順（キーワード・関数・型・数値・文字列）。コメントは Muted を使う。 */
+/** 構文の色の順（キーワード・関数・型・数値・文字列）。コメントは補足の文字色を使う。 */
 const syntaxRoles = [
   "keyword",
   "function",
@@ -227,7 +173,7 @@ const syntaxRoles = [
   "number",
   "string",
 ] as const;
-/** 構文の色。キー色の色相に D3 の差を加え、描画面の明暗で基準の明度を決め、対比 4.5 を確保する。同じ色と面からは同じ結果になるので、最後の結果を使い回す。 */
+/** 構文の色。キー色の色相に下の表の差を加え、描画面の明暗で基準の明度を決め、対比 4.5 を確保する。同じ色と面からは同じ結果になるので、最後の結果を使い回す。 */
 export function syntaxColors(
   key: string,
   surface: string,
@@ -235,7 +181,7 @@ export function syntaxColors(
   if (last?.key === key && last.surface === surface) return last.colors;
   const keyHue = rgbToOklch(hexToRgb(key))[2],
     ground = luminance(hexToRgb(surface).map(toLinear)),
-    dark = ground < 0.4;
+    dark = isDark(ground);
   const hueShift = [105, 0, -75, 165, -115],
     levelFix = [0, 0.015, 0.025, -0.015, 0],
     baseL = dark ? 0.76 : 0.49;
@@ -286,12 +232,13 @@ export function assignSeriesColors(
   surface: string,
   domain: readonly string[],
   series: readonly Series[],
+  shape: SeriesShape,
 ): Record<string, Color> {
   if (key === "None" || surface === "None")
     return Object.fromEntries(series.map((s) => [s.id, s.color ?? "Current"]));
   const order = [...domain];
   for (const s of series) if (!order.includes(s.id)) order.push(s.id);
-  const auto = seriesColors(key, surface, order.length);
+  const auto = seriesColors(key, surface, order.length, shape);
   return Object.fromEntries(
     series.map((s) => [
       s.id,

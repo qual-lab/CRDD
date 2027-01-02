@@ -9,14 +9,14 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
 const identifier=(id:string,value:Value,variant='Primary'):Placed=>({part:id,of:'Identifier.'+variant,props:{value}})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -28,7 +28,6 @@ const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:rea
 }})
 const sections=(id:string,label:Value,identity:Value,list:readonly Readonly<{id:string;title:Str;content:readonly Placed[]}>[]):Placed=>({part:id,of:'SectionNavigation.Primary',identity,appearance:{Container:{HeightMode:'Fill'},Content:{HeightMode:'Fill'}},props:{label,sections:list.map(x=>({id:x.id,title:x.title,content:nodes(frame(id+x.id,{Gap:'L6',WidthMode:'Fill'},x.content))}))}})
 const bare={Content:{Container:{Scroll:'None',PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}}
-const widen:Placed=when(not('narrow'),iconButton('Widen',choose(equals('display','detail'),'split','maximize'),choose(equals('display','detail'),str('Workbench.Shared.ShowBoth'),str('Workbench.Shared.Widen')),event('show',choose(equals('display','detail'),'both','detail'))))
 const back:Placed=when(present('origin'),button('Back',bind('origin'),event('goBack')))
 const refresh:Placed=iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update'))
 const unread=(name:Str):Placed=>{
@@ -46,7 +45,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -58,11 +57,11 @@ const listNotice:Placed={...frame('ListNotices',{...stack,PaddingBlock:'L4',Padd
 const outcome:Placed=when(present('notice'),{...paragraph('Notice',bind('notice')),props:{role:'Status'}})
 const lowPage={Area:{Header:{Container:{MaxHeight:{value:65,unit:'%'},Scroll:'Vertical'}}},Body:{Container:{Scroll:'Vertical'}}}
 const lowRegion={Container:{MinHeight:'Semantic.Base.Structural.Region.MinHeight'}}
-const states:Readonly<Record<TopicState,Readonly<{label:Str;tone:'Accent'|'Warning'|'Success'|'Muted'}>>>={
+const states:Readonly<Record<TopicState,Readonly<{label:Str;tone:'Accent'|'Warning'|'Success'|'Quiet'}>>>={
  Open:{label:str('Workbench.Topics.State.Open'),tone:'Accent'},
  Waiting:{label:str('Workbench.Topics.State.Waiting'),tone:'Warning'},
  Decided:{label:str('Workbench.Topics.State.Decided'),tone:'Success'},
- Held:{label:str('Workbench.Topics.State.Held'),tone:'Muted'}
+ Held:{label:str('Workbench.Topics.State.Held'),tone:'Quiet'}
 }
 const kinds:Readonly<Record<EntryKind,Str>>={
  News:str('Workbench.Topics.Kind.News'),Discussion:str('Workbench.Topics.Kind.Discussion'),Idea:str('Workbench.Topics.Kind.Idea'),
@@ -96,7 +95,7 @@ const editor:Placed={part:'Editor',of:'Frame.Primary',when:present('form'),appea
    input('EditOwner',str('Workbench.Topics.Owner'),'Select.Primary','owner',{options:bind('people')}),
    input('EditState',str('Workbench.Topics.State'),'Select.Primary','state',{options:bind('stateChoices')})
   ],when:not(equals('topic.state','Waiting'))},
-  when(equals('topic.state','Waiting'),muted('WaitingNote',str('Workbench.Topics.WaitingNote')))
+  when(equals('topic.state','Waiting'),secondary('WaitingNote',str('Workbench.Topics.WaitingNote')))
  ],when:equals('form.mode','Edit')},
  {group:[
   when(equals('form.mode','Record'),input('RecordKind',str('Workbench.Topics.Kind'),'Select.Primary','kind',{options:kindChoices()})),
@@ -112,7 +111,7 @@ const editor:Placed={part:'Editor',of:'Frame.Primary',when:present('form'),appea
    input('RecordScope',str('Workbench.Topics.Scope'),'TextField.Primary','scope',missing('scope',str('Workbench.Topics.Scope')),true),
    input('RecordJudge',str('Workbench.Topics.Judge'),'Select.Primary','judge',{options:bind('people')}),
    input('RecordLink',str('Workbench.Topics.Link'),'Select.Primary','link',{options:bind('linkOptions')}),
-   muted('DecisionNote',str('Workbench.Topics.DecisionNote'))
+   secondary('DecisionNote',str('Workbench.Topics.DecisionNote'))
   ],when:equals('input.kind','Decision')},
   input('RecordSource',str('Workbench.Topics.Source'),'Select.Primary','source',{options:bind('sources')})
  ],when:not(equals('form.mode','Edit'))},
@@ -123,33 +122,33 @@ const editor:Placed={part:'Editor',of:'Frame.Primary',when:present('form'),appea
  ]),
  {group:[
   strong('RecentTitle',str('Workbench.Topics.Recent')),
-  {part:'RecentItem',of:'Container.Card',each:{of:bind('recent'),as:'e',key:bind('e.id')},children:[frame('RecentBody',{Gap:'L2'},[muted('RecentBy',bind('e.head')),paragraph('RecentText',bind('e.text'))])]}
+  {part:'RecentItem',of:'Container.Card',each:{of:bind('recent'),as:'e',key:bind('e.id')},children:[frame('RecentBody',{Gap:'L2'},[secondary('RecentBy',bind('e.head')),paragraph('RecentText',bind('e.text'))])]}
  ],when:not(equals('form.mode','Edit'))}
 ]}
 function kindChoices(){return (['Discussion','News','Idea','Action','Decision'] as const).map(id=>({id,label:kinds[id]}))}
 const removal:Placed={group:[
  when(all('model.permitted.remove','removable'),frame('RemoveRow',row,[button('Remove',str('Workbench.Topics.Remove'),event('askRemove'),{disabled:bind('waiting')},'Danger')])),
- when(all('model.permitted.remove',not('removable')),muted('RemoveNote',str('Workbench.Topics.RemoveNote'))),
- when(not('model.permitted.remove'),muted('RemoveDenied',str('Workbench.Topics.RemoveDenied')))
+ when(all('model.permitted.remove',not('removable')),secondary('RemoveNote',str('Workbench.Topics.RemoveNote'))),
+ when(not('model.permitted.remove'),secondary('RemoveDenied',str('Workbench.Topics.RemoveDenied')))
 ]}
 const reading:Placed={...sections('TopicSections',str('Workbench.Topics.Sections'),bind('selectedId'),[
  {id:'now',title:str('Workbench.Topics.Section.Now'),content:[paragraph('NowText',bind('topic.summary')),
   pairs('NowPairs',pair('NowOwner',str('Workbench.Topics.Owner'),bind('topic.owner')),pair('NowUpdated',str('Workbench.Topics.Updated'),bind('topic.updated')),pair('NowRevision',str('Workbench.Topics.Revision'),bind('topic.revision'))),
-  listOf('LastMeeting',str('Workbench.Topics.LastMeeting'),'lastMeeting',str('Workbench.Topics.NoMeeting'),{title:bind('x.title'),overline:bind('x.id'),supporting:bind('x.note'),chevron:true,onSelect:event('leave',bind('x.to'),'now')}),
+  listOf('LastMeeting',str('Workbench.Topics.LastMeeting'),'lastMeeting',str('Workbench.Topics.NoMeeting'),{title:bind('x.title'),overline:nodes(text('LastMeetingId','BodyMedium',bind('x.id'),{tone:'Muted'})),supporting:bind('x.note'),chevron:true,onSelect:event('leave',bind('x.to'),'now')}),
   {part:'Past',of:'AccordionItem.Primary',when:not(equals('topic.past.length',0)),props:{title:str('Workbench.Topics.Past'),expanded:bind('pastOpen'),onExpandedChange:event('togglePast',raised())},children:[
-   {part:'PastItem',of:'Frame.Primary',each:{of:bind('topic.past'),as:'p',key:bind('p.revision')},appearance:{Container:{Gap:'L1',PaddingBlock:'L4',PaddingInline:'L6'}},children:[muted('PastHead',str('Workbench.Topics.PastHead',{n:bind('p.revision'),title:bind('p.title')})),paragraph('PastText',bind('p.summary'))]}
+   {part:'PastItem',of:'Frame.Primary',each:{of:bind('topic.past'),as:'p',key:bind('p.revision')},appearance:{Container:{Gap:'L1',PaddingBlock:'L4',PaddingInline:'L6'}},children:[secondary('PastHead',str('Workbench.Topics.PastHead',{n:bind('p.revision'),title:bind('p.title')})),paragraph('PastText',bind('p.summary'))]}
   ]}]},
  {id:'events',title:str('Workbench.Topics.Section.Events'),content:[
   frame('EventTools',row,[
    {part:'EventKind',of:'Select.Compact',props:{label:str('Workbench.Topics.Kind'),value:bind('kindShown'),options:bind('kindOptions'),onChange:event('showKind',raised())}},
    {part:'EventOrder',of:'Select.Compact',props:{label:str('Workbench.Topics.Order'),value:choose('oldFirst','old','new'),options:[{id:'new',label:str('Workbench.Topics.Order.New')},{id:'old',label:str('Workbench.Topics.Order.Old')}],onChange:event('orderEvents',raised())}},
-   muted('EventCount',str('Workbench.Shared.Count',{count:bind('moments.length')}))
+   secondary('EventCount',str('Workbench.Shared.Count',{count:bind('moments.length')}))
   ]),
   when(equals('moments.length',0),state('NoEvents','Empty',str('Workbench.Topics.NoEvents'))),
   {part:'Moment',of:'Container.Card',each:{of:bind('moments'),as:'e',key:bind('e.id')},children:[frame('MomentBody',{Gap:'L3',WidthMode:'Fill'},[
-   frame('MomentHead',line,[frame('MomentNames',row,[badge('MomentKind',bind('e.label'),'Neutral','Outlined'),text('MomentBy','BodyMedium',bind('e.by'),{weight:'Medium'})]),muted('MomentWhen',bind('e.when'))]),
+   frame('MomentHead',line,[frame('MomentNames',row,[badge('MomentKind',bind('e.label'),'Neutral','Outlined'),text('MomentBy','BodyMedium',bind('e.by'),{weight:'Medium'})]),secondary('MomentWhen',bind('e.when'))]),
    paragraph('MomentText',bind('e.text')),
-   {...muted('MomentNote',bind('e.note')),when:present('e.note')},
+   {...secondary('MomentNote',bind('e.note')),when:present('e.note')},
    frame('MomentLinks',row,[
     {part:'MomentLink',of:'Button.Secondary',each:{of:bind('e.links'),as:'l',key:bind('l.id')},props:{onClick:event('leave',bind('l.to'),'events')},children:[words(bind('l.label'))]}
    ])
@@ -165,7 +164,7 @@ const reading:Placed={...sections('TopicSections',str('Workbench.Topics.Sections
    frame('DecisionLinks',row,[{part:'DecisionLink',of:'Button.Secondary',each:{of:bind('d.links'),as:'l',key:bind('l.id')},props:{onClick:event('leave',bind('l.to'),'decisions')},children:[words(bind('l.title'))]}])
   ])]}
  ]},
- {id:'links',title:str('Workbench.Topics.Section.Links'),content:[listOf('Links',str('Workbench.Topics.Section.Links'),'topic.links',str('Workbench.Topics.NoLinks'),{title:bind('x.title'),supporting:bind('x.id'),chevron:true,onSelect:event('leave',bind('x.to'),'links')})]},
+ {id:'links',title:str('Workbench.Topics.Section.Links'),content:[listOf('Links',str('Workbench.Topics.Section.Links'),'topic.links',str('Workbench.Topics.NoLinks'),{title:bind('x.title'),supporting:nodes(text('LinkId','BodySmall',bind('x.id'),{tone:'Muted'})),chevron:true,onSelect:event('leave',bind('x.to'),'links')})]},
  {id:'care',title:str('Workbench.Topics.Section.Care'),content:[
   paragraph('CareText',str('Workbench.Topics.Care')),
   pairs('CarePairs',pair('CareHomework',str('Workbench.Topics.Care.Homework'),str('Workbench.Shared.Count',{count:bind('homework.length')})),pair('CareDecisions',str('Workbench.Topics.Care.Decisions'),str('Workbench.Shared.Count',{count:bind('decisions.length')})),pair('CareMeetings',str('Workbench.Topics.Care.Meetings'),str('Workbench.Shared.Count',{count:bind('meetingsHere')}))),
@@ -180,15 +179,14 @@ const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbe
     when(all(equals('topic.state','Waiting'),equals('topic.owner',bind('model.me'))),button('Decide',str('Workbench.Topics.Decide'),event('openForm','Decide'),{disabled:bind('waiting')},'Primary')),
     button('AddRecord',str('Workbench.Topics.Record'),event('openForm','Record'),{disabled:bind('waiting')}),
     button('Edit',str('Workbench.Topics.Edit'),event('openForm','Edit'),{disabled:bind('waiting')})
-   ],when:all(editable,present('topic'),closed)},
-   widen
+   ],when:all(editable,present('topic'),closed)}
   ])
  ]),
- when(present('topic'),text('DetailTitle','HeadingSmall',bind('topic.title'),{role:'Heading2'})),
- when(all(not(editable),present('topic')),muted('ReadOnly',str('Workbench.Shared.ReadOnly'))),
- when(all(editable,equals('topic.state','Waiting'),not(equals('topic.owner',bind('model.me')))),muted('DecideNote',str('Workbench.Topics.DecideNote',{name:bind('topic.owner')}))),
+ when(present('topic'),text('DetailTitle','HeadingSmall',bind('topic.title'),{role:'Heading2',tone:'Strong'})),
+ when(all(not(editable),present('topic')),secondary('ReadOnly',str('Workbench.Shared.ReadOnly'))),
+ when(all(editable,equals('topic.state','Waiting'),not(equals('topic.owner',bind('model.me')))),secondary('DecideNote',str('Workbench.Topics.DecideNote',{name:bind('topic.owner')}))),
  unsettled(),outcome,
- when(all('retained',present('topic')),muted('Retained',str('Workbench.Shared.Retained')))
+ when(all('retained',present('topic')),secondary('Retained',str('Workbench.Shared.Retained')))
 ])]},children:[
  editor,reading,
  when(not(present('topic')),state('NoTopic',choose(equals('selectedId',''),'Unselected','Empty'),choose(equals('selectedId',''),str('Workbench.Topics.Unselected'),str('Workbench.Shared.Missing',{id:bind('selectedId')})),choose(equals('selectedId',''),undefined,str('Workbench.Shared.MissingAdvice'))))
@@ -197,6 +195,7 @@ export default {
  id:'SCR-000026',
  name:'Topics',
  types:{
+  Detail:{key:'text',value:'text'},
   LeavePurpose:['Move','SignOut'],
   Status:['Loading','Failure','Denied','Ready'],
   // 記録のある画面。part は、その中で見せる部分。
@@ -260,7 +259,6 @@ export default {
   Gathering:{id:'text',title:'text',note:'text',to:'Reference'},
   Result:{target:'text',text:'str'},
   Spot:{id:'text',section:'text',row:'text'},
-  Display:['both','detail'],
   Choice:{id:'text',label:'str'}
  },
  properties:{
@@ -269,7 +267,7 @@ export default {
   origin:{type:'str?',note:'元の画面へ戻る操作の文言。参照から着いたときだけ渡す'},
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'選択・条件・位置を覚える名前。本人と使用先が同じ間だけ、同じ名前を渡す'},
-  display:{type:'Display',state:true,default:'both',remember:'memoryId'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
   chosenId:{type:'text?',state:true,remember:'memoryId',note:'利用者が選んだ対象'},
   chosenStep:{type:'number',state:true,default:0,remember:'memoryId',note:'狭い幅で、利用者が開いた段'},
   taken:{type:'number?',state:true,remember:'memoryId',note:'利用者が選び直したときに着いていた対象の番号。新しい対象が着くまで、利用者の選択を使う'},
@@ -294,9 +292,10 @@ export default {
   }},
   selectedId:{type:'text',note:'選んだ対象。まだ選んでいないときは、一覧の先頭',get:({arrival,fresh,chosenId,shown}:Scope)=>fresh&&arrival?arrival.item:chosenId??shown[0]?.id??''},
   step:{type:'number',note:'狭い幅で見せる段。0 は一覧、1 は詳細',get:({fresh,chosenStep}:Scope)=>fresh?1:chosenStep},
+  sides:{type:'SplitSwitcher.SplitShown',note:'いまの見せ方。一覧だけにしていても、別の画面から着いた対象は詳細も並べて見せる',get:({fresh,step,display}:Scope)=>fresh&&step>0&&display==='First'?'Both':display},
   topic:{type:'Topic?',get:({model,selectedId}:Scope)=>model.topics.find(x=>x.id===selectedId)},
   stateLabel:{type:'str?',get:({topic}:Scope)=>topic&&states[topic.state].label},
-  stateTone:{type:'Badge.BadgeTone',get:({topic}:Scope)=>topic?states[topic.state].tone:'Muted'},
+  stateTone:{type:'Badge.BadgeTone',get:({topic}:Scope)=>topic?states[topic.state].tone:'Quiet'},
   mine:{type:'Action[]',get:({model,selectedId}:Scope)=>model.actions.filter(x=>x.topic===selectedId)},
   met:{type:'Meeting[]',note:'このトピックを扱った会議。新しい順',get:({model,topic,mine}:Scope)=>{
    const ids=new Set([...(topic?.entries??[]).map(x=>x.source?.meeting),...mine.map(x=>x.source?.meeting)])
@@ -325,7 +324,7 @@ export default {
   waiting:{type:'boolean',note:'結果が分からない依頼があり、同じ対象への操作を止めているか',get:({pending}:Scope)=>!!pending.length},
   unsure:{type:'boolean',note:'保存の結果が分からないか。二重に記録しないよう、確かめるまで保存できない',get:({waiting}:Scope)=>waiting},
   retained:{type:'boolean',note:'条件から外れたトピックを、詳細に残しているか',get:({topic,shown}:Scope)=>!!topic&&!shown.includes(topic)},
-  told:{type:'str?',note:'一覧の側に示す結果。狭い幅で詳細が隠れているときと、対象がなくなったとき',get:({result,narrow,step,selectedId}:Scope)=>result&&(!result.target||narrow&&!step&&result.target===selectedId)?result.text:undefined},
+  told:{type:'str?',note:'一覧の側に示す結果。詳細が隠れているときと、対象がなくなったとき',get:({result,narrow,step,sides,selectedId}:Scope)=>result&&(!result.target||(narrow?!step:sides==='First')&&result.target===selectedId)?result.text:undefined},
   removable:{type:'boolean',get:({mine,decisions,met}:Scope)=>!mine.length&&!decisions.length&&!met.length},
   notice:{type:'str?',get:({result,selectedId}:Scope)=>result?.target===selectedId?result.text:undefined},
   formTitle:{type:'str',get:({form}:Scope)=>form?.mode==='Edit'?str('Workbench.Topics.Form.Edit'):form?.mode==='Decide'?str('Workbench.Topics.Decide'):str('Workbench.Topics.Record')},
@@ -346,12 +345,14 @@ export default {
   open:{args:['Reference'],note:'会議・宿題・作業・ファイルの、記録がある画面へ進む要求'},
   switchTo:{args:['text'],note:'宿題の一覧（homework）へ切り替える要求。元の画面へ戻る手がかりは変えない'},
   create:{note:'トピックを新しく作る画面を重ねる要求。選んでいるトピックは渡さない'},
-  goBack:{note:'元の画面へ戻る要求'}
+  goBack:{note:'元の画面へ戻る要求'},
+  detach:{args:['Detail[]'],note:'選択中のトピックを添えて、同じ画面を別に開くよう求める'}
  },
  methods:{
   changeView:{args:['text'],note:'表示の切替。いま見せている表示を選び直したときは、何も頼まない',run:({switchTo}:Methods,id:string)=>{if(id!=='topics')switchTo(id)}},
-  show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
-  keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken}:Methods,id:string,step:number)=>{setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
+  show:{args:['SplitSwitcher.SplitShown'],run:({fresh,selectedId,step,keep,setDisplay}:Methods,to:Methods['display'])=>{if(fresh)keep(selectedId,step);setDisplay(to)}},
+  reveal:{args:['SplitSwitcher.SplitShown'],note:'広い幅で、その側を隠しているときは、並べた表示へ戻す。入力・結果・焦点を、隠れた側に残さない',run:({narrow,sides,setDisplay}:Methods,side:Methods['display'])=>{if(!narrow&&sides!=='Both'&&sides!==side)setDisplay('Both')}},
+  keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken,sides,display,setDisplay}:Methods,id:string,step:number)=>{if(sides!==display)setDisplay(sides);setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
   choose:{args:['text'],note:'別のトピックを選ぶ。書きかけの入力があれば、先に確かめる',run:({selectedId,written,keep,setForm,ask}:Methods,id:string)=>{
    if(id!==selectedId&&written){ask('Discard',{next:id});return}
    if(id!==selectedId)setForm(undefined)
@@ -367,20 +368,20 @@ export default {
   orderEvents:{args:['text'],run:({setOldFirst}:Methods,id:string)=>setOldFirst(id==='old')},
   togglePast:{args:['boolean'],run:({setPastOpen}:Methods,on:boolean)=>setPastOpen(on)},
   leave:{args:['Reference','text'],note:'参照先へ移る前に、いまの選択と節を覚える',run:({selectedId,keep,setSpot,open}:Methods,to:Reference,section:string)=>{keep(selectedId,1);setSpot({id:selectedId,section,row:to.item??''});open(to)}},
-  openForm:{args:['FormMode'],run:({topic,model,selectedId,keep,setForm,setInput,setInputBase,setChecked,setFailure,setSent,setResult,waiting,afterUpdate,children}:Methods,mode:'Edit'|'Record'|'Decide')=>{
+  openForm:{args:['FormMode'],run:({topic,model,selectedId,keep,setForm,setInput,setInputBase,setChecked,setFailure,setSent,setResult,waiting,afterUpdate,reveal,children}:Methods,mode:'Edit'|'Record'|'Decide')=>{
    if(!topic||waiting)return
    const to:Input=mode==='Edit'?{...blank,title:topic.title,summary:topic.summary,owner:topic.owner,state:topic.state}:{...blank,kind:mode==='Decide'?'Decision':'Discussion',requester:model.me,judge:model.me}
    keep(selectedId,1);setForm({mode,target:topic.id,revision:topic.revision});setInput(to);setInputBase(to);setChecked(false);setFailure(undefined);setSent(undefined);setResult(undefined)
-   afterUpdate(()=>children.Editor?.focus())
+   reveal('Second');afterUpdate(()=>children.Editor?.focus())
   }},
   fill:{args:['InputPart','text'],run:({input:x,setInput}:Methods,part:keyof Input,value:string)=>setInput({...x,[part]:value})},
   askClose:{run:({written,close,ask}:Methods)=>{if(written)ask('Discard',{next:''});else close()}},
-  close:{note:'入力の欄を閉じ、欄を開いた節へ戻る',run:({form,setForm,setSent,setFailure,afterUpdate,children}:Methods)=>{
+  close:{note:'入力の欄を閉じ、欄を開いた節へ戻る',run:({form,setForm,setSent,setFailure,afterUpdate,reveal,children}:Methods)=>{
    setForm(undefined);setSent(undefined);setFailure(undefined)
    const section=form?.mode==='Edit'?'now':form?.mode==='Decide'?'decisions':'events'
-   afterUpdate(()=>{if(children.TopicSections)children.TopicSections.visit(section);else (children.Detail??children.Listing)?.focus()})
+   reveal('Second');afterUpdate(()=>{if(children.TopicSections)children.TopicSections.visit(section);else (children.Detail??children.Listing)?.focus()})
   }},
-  save:{run:({form:f,input:x,unsure,execute,setChecked,setFailure,setSent,setResult,close,setSpot,afterUpdate,children}:Methods)=>{
+  save:{run:({form:f,input:x,unsure,execute,setChecked,setFailure,setSent,setResult,close,setSpot,afterUpdate,reveal,children}:Methods)=>{
    if(!f||unsure)return
    setChecked(true)
    const decision=x.kind==='Decision',from=x.source?{source:sourceOf(x.source)}:{}
@@ -388,34 +389,35 @@ export default {
    const r=execute(f.mode==='Edit'?{do:'editTopic',id:f.target,revision:f.revision,title:x.title.trim(),summary:x.summary,owner:x.owner,state:x.state}
     :x.kind==='Action'?{do:'addAction',topic:f.target,text:x.text.trim(),requester:x.requester,...(x.assignee?{owner:x.assignee}:{}),...(x.due?{due:x.due}:{}),...(x.condition.trim()?{condition:x.condition.trim()}:{}),...from}
     :{do:'record',topic:f.target,kind:x.kind,text:x.text.trim(),...from,...(decision?{reason:x.reason.trim(),scope:x.scope.trim(),judge:x.judge,...(x.link?{link:x.link}:{})}:{}),closes:f.mode==='Decide'})
-   if(r.status!=='Done'){setSent(r.request);setFailure(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);if(r.status==='Unknown')afterUpdate(()=>children.Editor?.focus());return}
+   if(r.status!=='Done'){setSent(r.request);setFailure(r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text);if(r.status==='Unknown'){reveal('Second');afterUpdate(()=>children.Editor?.focus())}return}
    const section=f.mode==='Edit'?'now':x.kind==='Action'?'homework':decision?'decisions':'events'
    setResult({target:f.target,text:r.text});setSpot({id:f.target,section,row:''});close()
-   afterUpdate(()=>children.TopicSections?.visit(section))
+   reveal('Second');afterUpdate(()=>children.TopicSections?.visit(section))
   }},
   askRemove:{run:({topic,ask}:Methods)=>{if(topic)ask('RemoveTopic',{id:topic.id,title:topic.title,revision:topic.revision})}},
-  remove:{args:['text','number'],note:'消した後は、何も選ばず、一覧の側で結果を示す',run:({execute,setResult,setChosenId,setChosenStep,arrival,setTaken,waiting,afterUpdate,children}:Methods,id:string,revision:number)=>{
+  remove:{args:['text','number'],note:'消した後は、何も選ばず、一覧の側で結果を示す',run:({execute,setResult,setChosenId,setChosenStep,arrival,setTaken,waiting,afterUpdate,children,reveal}:Methods,id:string,revision:number)=>{
    if(waiting)return
    const r=execute({do:'removeTopic',id,revision})
    if(r.status!=='Done'){setResult({target:id,text:r.status==='Unknown'?str('Workbench.Shared.Unsure'):r.text});return}
    setChosenId('');setChosenStep(0);setTaken(arrival?.turn);setResult({target:'',text:r.text})
-   afterUpdate(()=>children.Listing?.focus())
+   reveal('First');afterUpdate(()=>children.Listing?.focus())
   }},
+  detachView:{note:'入力と確認は渡さない',run:({selectedId,detach}:Methods)=>detach([...selectedId?[{key:'item',value:selectedId}]:[]])},
   update:{run:({refresh:again,selectedId,setResult}:Methods)=>{const ok=again();setResult({target:selectedId,text:ok?str('Workbench.Shared.Refreshed'):str('Workbench.Shared.RefreshFailed')})}},
-  inquire:{args:['text'],note:'結果が分からない依頼を照会する。いまの欄から出した依頼だけで欄を閉じ、ほかの依頼は結果だけを示す',run:({model,execute,selectedId,sent,setSent,setFailure,setResult,close,afterUpdate,children}:Methods,id:string)=>{
+  inquire:{args:['text'],note:'結果が分からない依頼を照会する。いまの欄から出した依頼だけで欄を閉じ、ほかの依頼は結果だけを示す',run:({model,execute,selectedId,sent,setSent,setFailure,setResult,close,afterUpdate,reveal,children}:Methods,id:string)=>{
    const made=model.requests.find(x=>x.id===id)?.target==='topic',r=execute({do:'inquire',request:id})
    setResult({target:made&&id!==sent?'':selectedId,text:r.status==='Unknown'?str('Workbench.Shared.StillUnsure'):r.text})
-   if(r.status!=='Unknown')afterUpdate(()=>(made&&id!==sent?children.Listing:children.Editor??children.Detail)?.focus())
+   if(r.status!=='Unknown'){reveal(made&&id!==sent?'First':'Second');afterUpdate(()=>(made&&id!==sent?children.Listing:children.Editor??children.Detail)?.focus())}
    if(id!==sent||r.status==='Unknown')return
    setSent(undefined)
    if(r.status==='Done')close();else setFailure(r.text)
   }},
-  focus:{public:true,note:'内容へ焦点を移す。部分を指して開いたときと、参照先から戻ったときは、その節か、進んだ行へ移す',run:({arrival,fresh,spot,selectedId,homework,topic,narrow,step,children}:Methods)=>{
+  focus:{public:true,note:'内容へ焦点を移す。部分を指して開いたときと、参照先から戻ったときは、その節か、進んだ行へ移す',run:({arrival,fresh,spot,selectedId,homework,topic,narrow,step,children,sides}:Methods)=>{
    const section=fresh?arrival?.part:spot?.id===selectedId?spot.section:undefined,
     row=fresh||!section?-1:(section==='homework'?homework:section==='links'?topic?.links??[]:[]).findIndex(x=>x.to.item===spot?.row)
    if(row>=0&&(section==='homework'?children.Homework:children.Links)?.focus(row))return
    if(section&&children.TopicSections)children.TopicSections.visit(section)
-   else (narrow&&!step?children.Listing:children.Detail??children.Listing)?.focus()
+   else ((narrow?!step:sides==='First')?children.Listing:children.Detail??children.Listing)?.focus()
   }}
  },
  guards:{LeaveGuard:{when:'written',ask:'LeaveWithInput'}},
@@ -433,7 +435,10 @@ export default {
   {part:'Content',of:'MainContent.Base',appearance:lowPage,props:{heading:true,narrow:bind('narrow'),panel:{name:'TopicView',value:'topics'}},slots:{
    title:[text('Title','HeadingLarge',name,{lines:'Keep'})],
    views:[{part:'Views',of:'Tabs.Primary',props:{label:str('Workbench.Topics.Views'),options:[{id:'topics',label:str('Workbench.Topics.View.Topics')},{id:'homework',label:str('Workbench.Topics.View.Homework')}],value:'topics',onChange:event('changeView',raised()),panel:'TopicView'}}],
-   actions:[frame('Tools',{...row,Gap:'L3'},[back,when(all(ready,editable,closed),button('Create',str('Workbench.Topics.Create'),event('create'))),refresh])],
+   actions:[frame('Tools',{...row,Gap:'L3'},[back,when(all(ready,editable,closed),button('Create',str('Workbench.Topics.Create'),event('create'))),refresh,
+    when(all(ready,not('narrow')),iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'))),
+    when(all(ready,not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.Topics.List'),second:str('Workbench.Topics.Detail'),value:bind('sides'),onChange:event('show')}})
+   ])],
    filter:[when(all(ready,any(not('narrow'),equals('step',0))),{part:'Filter',of:'FilterBar.Primary',props:{label:str('Workbench.Topics.Search'),keepClear:true,value:bind('terms.query'),onChange:event('search','query',raised()),reset:choose('filtered',event('clearTerms')),shown:bind('shown.length'),total:bind('model.topics.length')},children:[
     {part:'ByOwner',of:'Select.Compact',props:{label:str('Workbench.Topics.Owner'),value:bind('terms.owner'),options:bind('ownerOptions'),onChange:event('search','owner',raised())}},
     {part:'ByState',of:'Select.Compact',props:{label:str('Workbench.Topics.State'),value:bind('terms.state'),options:bind('stateOptions'),onChange:event('search','state',raised())}},
@@ -441,7 +446,8 @@ export default {
    ]})],
    children:[
     {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:ready,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
-     {name:str('Workbench.Topics.List'),min:30,visibility:choose('narrow','Visible',choose(equals('display','detail'),'Collapsed','Visible'))},{name:str('Workbench.Topics.Detail'),min:30}
+     {name:str('Workbench.Topics.List'),min:30,visibility:choose(all(not('narrow'),equals('sides','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.Topics.Detail'),min:30,visibility:choose(all(not('narrow'),equals('sides','First')),'Collapsed','Visible')}
     ]},children:[listing,detail]},
     unread(name)
    ]

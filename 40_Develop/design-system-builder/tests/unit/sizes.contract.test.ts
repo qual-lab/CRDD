@@ -6,6 +6,7 @@
  * @scope 共通の属性の継承の経路
  * @boundary N/A: 純粋な計算。架空の定義は専用の一時領域へ書く
  */
+import { evaluator } from "../../src/contracts/evaluate.ts";
 import { must } from "../../src/contracts/must.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -264,4 +265,32 @@ test("範囲を相手の Variant で書くと、相手へ後から足した属�
       ]),
     /Slab\.Nowhere/,
   );
+});
+test("値の持ち主と、部位の利用先の持ち主が別の Variant でも、値を持つ所で止まり、互いをたどり続けない", () => {
+  const near = "Semantic.Components.Box.Inner.Mark.Width",
+    { carrier, keyword } = evaluator({
+      shared: {},
+      steps: {},
+      published: {
+        Leaf: { Primary: { a: { Width: { t: "dimension", k: "leaf" } } } },
+        Box: {
+          // 部位の利用先は Outer が決め、値は Inner が持つ。
+          Outer: {
+            a: {},
+            u: { Mark: ["Leaf.Primary"] },
+            m: { "Mark.Width": { n: near } },
+          },
+          Inner: {
+            a: {},
+            u: { Mark: ["Leaf.Primary", "Box.Outer"] },
+            m: { "Mark.Width": { k: "held" } },
+          },
+        },
+      },
+    });
+  for (const variant of ["Outer", "Inner"]) {
+    const id = `Semantic.Components.Box.${variant}.Mark.Width`;
+    assert.equal(carrier(id), near, variant);
+    assert.equal(keyword(id), "held", variant);
+  }
 });

@@ -29,7 +29,7 @@
           "front": [
             "Structural.Foreground.Color",
             "Structural.Strong.Color",
-            "Structural.Muted.Color",
+            "Structural.Secondary.Color",
             "Interactive.Link.Color",
             "Functional.Success.Color",
             "Functional.Warning.Color",
@@ -49,7 +49,7 @@
           "front": [
             "Structural.Foreground.Color",
             "Structural.Strong.Color",
-            "Structural.Muted.Color"
+            "Structural.Secondary.Color"
           ],
           "back": [
             "Structural.SubtleSurface.Color"
@@ -73,6 +73,32 @@
           ],
           "back": [
             "Accent.Default.Color"
+          ]
+        },
+        {
+          "name": "状態の小さな印",
+          "kind": "graphic",
+          "front": [
+            "Functional.SuccessMark.Color",
+            "Functional.WarningMark.Color",
+            "Functional.ErrorMark.Color"
+          ],
+          "back": [
+            "Structural.Canvas.Color",
+            "Structural.Surface.Color",
+            "Structural.PanelSurface.Color"
+          ]
+        },
+        {
+          "name": "進み具合の塗り",
+          "kind": "graphic",
+          "front": [
+            "Data.Progress.Color"
+          ],
+          "back": [
+            "Structural.Canvas.Color",
+            "Structural.Surface.Color",
+            "Structural.PanelSurface.Color"
           ]
         },
         {
@@ -292,11 +318,11 @@
         "OnBand": {
           "Color": {
             "$type": "color",
+            "$value": "{Semantic.Base.Structural.Foreground.Color}",
             "$description": "帯上の文字",
             "$extensions": {
               "design": {
-                "change": "帯上の文字と図像を一緒に調整する",
-                "required": "theme"
+                "change": "帯上の文字と図像を一緒に調整する"
               }
             }
           }
@@ -304,10 +330,10 @@
         "Foreground": {
           "Color": {
             "$type": "color",
-            "$description": "標準文字",
+            "$description": "主情報の文字と図柄。通常の閲覧と操作で読む",
             "$extensions": {
               "design": {
-                "change": "通常の文字と図像の明度を揃える",
+                "change": "通常の文字と図柄の明度を揃える",
                 "required": "theme"
               }
             }
@@ -316,10 +342,22 @@
         "Strong": {
           "Color": {
             "$type": "color",
-            "$description": "強調文字",
+            "$description": "最重要情報の文字と図柄。その領域で最初に認識してほしいもの",
             "$extensions": {
               "design": {
-                "change": "強調文字の明度を揃える",
+                "change": "最も注目させる情報の明度を揃える",
+                "required": "theme"
+              }
+            }
+          }
+        },
+        "Secondary": {
+          "Color": {
+            "$type": "color",
+            "$description": "補足情報の文字と図柄。主情報を理解するために読む",
+            "$extensions": {
+              "design": {
+                "change": "補足情報の優先度を揃える",
                 "required": "theme"
               }
             }
@@ -328,11 +366,25 @@
         "Muted": {
           "Color": {
             "$type": "color",
-            "$description": "補足文字",
+            "$description": "付随情報の文字と図柄。必要なときだけ参照するもの。読み取りに必要な情報には使わない",
             "$extensions": {
               "design": {
-                "change": "補足情報の優先度を揃える",
-                "required": "theme"
+                "change": "主情報を妨げない付随情報の弱さを揃える",
+                "required": "theme",
+                "incidental": true
+              }
+            }
+          }
+        },
+        "Subtle": {
+          "Color": {
+            "$type": "color",
+            "$description": "装飾と補助の記号。文字と、ただ一つの操作の手がかりには使わない",
+            "$extensions": {
+              "design": {
+                "change": "補助の記号の弱さを揃える",
+                "required": "theme",
+                "incidental": true
               }
             }
           }
@@ -645,11 +697,11 @@
         "Disabled": {
           "Color": {
             "$type": "color",
+            "$value": "{Semantic.Base.Structural.Secondary.Color}",
             "$description": "無効文字",
             "$extensions": {
               "design": {
-                "change": "無効文字を補足文字と独立して調整する",
-                "required": "theme"
+                "change": "無効文字を、補足情報とも装飾とも独立して調整する"
               }
             }
           },
@@ -1069,6 +1121,42 @@
             }
           }
         },
+        "SuccessMark": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Functional.Success.Color}",
+            "$description": "正常の小さな印",
+            "$extensions": {
+              "design": {
+                "change": "面積の小さい正常の印を、文字とは別の鮮やかさで見分けられるようにする"
+              }
+            }
+          }
+        },
+        "WarningMark": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Functional.Warning.Color}",
+            "$description": "注意の小さな印",
+            "$extensions": {
+              "design": {
+                "change": "面積の小さい注意の印を、文字とは別の鮮やかさで見分けられるようにする"
+              }
+            }
+          }
+        },
+        "ErrorMark": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Functional.Error.Color}",
+            "$description": "異常の小さな印",
+            "$extensions": {
+              "design": {
+                "change": "面積の小さい異常の印を、文字とは別の鮮やかさで見分けられるようにする"
+              }
+            }
+          }
+        },
         "Invalid": {
           "Color": {
             "$type": "color",
@@ -1123,6 +1211,42 @@
               }
             }
           }
+        },
+        "AddedSurface": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                "{Semantic.Base.Change.Added.Color}",
+                14,
+                "{Semantic.Base.Structural.PanelSurface.Color}"
+              ]
+            },
+            "$description": "追加した行の面",
+            "$extensions": {
+              "design": {
+                "change": "追加した行の地色の濃さを揃える。追加の色から求め、行番号・注釈が読みにくいテーマだけが割合か材料を変える"
+              }
+            }
+          }
+        },
+        "RemovedSurface": {
+          "Color": {
+            "$type": "color",
+            "$value": {
+              "mix": [
+                "{Semantic.Base.Change.Removed.Color}",
+                12,
+                "{Semantic.Base.Structural.PanelSurface.Color}"
+              ]
+            },
+            "$description": "削除した行の面",
+            "$extensions": {
+              "design": {
+                "change": "削除した行の地色の濃さを揃える。削除の色から求め、行番号・注釈が読みにくいテーマだけが割合か材料を変える"
+              }
+            }
+          }
         }
       },
       "Data": {
@@ -1143,14 +1267,39 @@
             }
           }
         },
-        "Secondary": {
+        "Progress": {
           "Color": {
             "$type": "color",
-            "$description": "補助系列",
+            "$value": {
+              "mix": [
+                "{Semantic.Base.Data.Primary.Color}",
+                68,
+                "{Semantic.Base.Structural.Canvas.Color}"
+              ],
+              "against": {
+                "on": [
+                  "{Semantic.Base.Structural.Canvas.Color}",
+                  "{Semantic.Base.Data.ProgressTrack.Color}"
+                ],
+                "least": 3
+              }
+            },
+            "$description": "進み具合の塗り",
             "$extensions": {
               "design": {
-                "change": "補助系列と対応する凡例を連動させる",
-                "required": "theme"
+                "change": "面積の広い進み具合の塗りを、操作の強調とは別の落ち着いた強さに揃える。主系列の色と画面下地から求め、溝との対比が足りないテーマだけ、主系列の割合を必要な分だけ上げる。テーマは通常、値を書かない"
+              }
+            }
+          }
+        },
+        "ProgressTrack": {
+          "Color": {
+            "$type": "color",
+            "$value": "{Semantic.Base.Structural.Raised.Color}",
+            "$description": "進み具合の溝",
+            "$extensions": {
+              "design": {
+                "change": "進み具合の棒の溝を揃える。進み具合の塗りは、この色との対比を確かめて決まる"
               }
             }
           }

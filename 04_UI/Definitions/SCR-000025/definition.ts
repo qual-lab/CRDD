@@ -9,14 +9,14 @@ const stack={WidthMode:'Fill',Gap:'L4'}
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
 const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 /** 名前と値の組。 */
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 /** 番号に当たる対象の、名前・状態を引く。 */
 const factOf=(id:Value,name:string)=>({of:bind('facts'),as:name,key:bind(name+'.id'),only:id})
@@ -28,18 +28,18 @@ const objects=(id:string,label:Value,of:string,empty:Value):Placed=>({part:id,of
 /** 根拠・成果物・証拠への行。押すと、記録のある画面へ進む。 */
 const references=(id:string,label:Value,of:string,empty:Value):Placed=>({part:id,of:'List.Primary',props:{label},slots:{
  empty:[state(id+'Empty','Empty',empty)],
- children:[{part:id+'Item',of:'ListItem.Primary',each:{of:bind(of),as:'x',key:bind('x.id')},props:{title:bind('x.title'),supporting:bind('x.id'),chevron:true,onSelect:event('leave',bind('x.to'))}}]
+ children:[{part:id+'Item',of:'ListItem.Primary',each:{of:bind(of),as:'x',key:bind('x.id')},props:{title:bind('x.title'),supporting:nodes(text(id+'Id','BodySmall',bind('x.id'),{tone:'Muted'})),chevron:true,onSelect:event('leave',bind('x.to'))}}]
 }})
 const states:Readonly<Record<WorkState,Readonly<{label:Str;tone:Fact['tone'];lane?:string}>>>={
- Planned:{label:str('Workbench.PlanAndWork.State.Planned'),tone:'Muted'},
+ Planned:{label:str('Workbench.PlanAndWork.State.Planned'),tone:'Quiet'},
  Active:{label:str('Workbench.PlanAndWork.State.Active'),tone:'Accent'},
- Untried:{label:str('Workbench.PlanAndWork.State.Untried'),tone:'Muted',lane:'Untried'},
+ Untried:{label:str('Workbench.PlanAndWork.State.Untried'),tone:'Quiet',lane:'Untried'},
  Queued:{label:str('Workbench.PlanAndWork.State.Queued'),tone:'Neutral',lane:'Queued'},
  Running:{label:str('Workbench.PlanAndWork.State.Running'),tone:'Accent',lane:'Running'},
  Waiting:{label:str('Workbench.PlanAndWork.State.Waiting'),tone:'Warning',lane:'Waiting'},
  Paused:{label:str('Workbench.PlanAndWork.State.Paused'),tone:'Warning',lane:'Stopped'},
  Failed:{label:str('Workbench.PlanAndWork.State.Failed'),tone:'Error',lane:'Stopped'},
- Cancelled:{label:str('Workbench.PlanAndWork.State.Cancelled'),tone:'Muted',lane:'Stopped'},
+ Cancelled:{label:str('Workbench.PlanAndWork.State.Cancelled'),tone:'Quiet',lane:'Stopped'},
  Ended:{label:str('Workbench.PlanAndWork.State.Ended'),tone:'Neutral'},
  Done:{label:str('Workbench.PlanAndWork.State.Done'),tone:'Success',lane:'Done'},
  Accepted:{label:str('Workbench.PlanAndWork.State.Accepted'),tone:'Success'},
@@ -90,7 +90,7 @@ const board:Placed={part:'Lanes',of:'Board.Primary',props:{
 }}
 const dependency:Placed={part:'Links',of:'Dependency.Primary',props:{
  label:str('Workbench.PlanAndWork.View.Dependency'),memoryId:concat(bind('memoryId'),' Links'),edges:bind('links'),selected:bind('linked'),pathOnly:bind('path'),onSelect:event('choose'),reveal:event('clearTerms'),
- items:repeat({of:bind('nodes'),as:'n',key:bind('n.id')},{id:bind('n.id'),label:bind('n.name'),meta:nodes({part:'NodeId',of:'Identifier.Primary',props:{value:bind('n.id')}},badge('NodeState',bind('n.label'),bind('n.tone')))})
+ items:repeat({of:bind('nodes'),as:'n',key:bind('n.id')},{id:bind('n.id'),label:bind('n.name'),meta:nodes({part:'NodeId',of:'Identifier.Primary',props:{value:bind('n.id'),essential:true}},badge('NodeState',bind('n.label'),bind('n.tone')))})
 },slots:{empty:[{...noMatch,id:'NoLinks'}]}}
 const views4=(id:string,placed:Placed,scroll:Value='None'):Placed=>({part:id,of:'Container.Panel',when:equals('view',id.toLowerCase()),props:{label:str('Workbench.PlanAndWork.List'),memoryId:concat(bind('memoryId'),' ',id)},
  appearance:{Content:{Container:{Scroll:scroll,PaddingBlock:'None',PaddingInline:'None',Gap:'None'}}},children:[placed]})
@@ -100,7 +100,7 @@ const editable=bind('model.permitted.execute')
 const results:Placed={group:[
  {...frame('Pending',stack,[
   {part:'PendingItem',of:'Container.Card',each:{of:bind('pending'),as:'q',key:bind('q.id')},children:[frame('PendingBody',line,[
-   frame('PendingWords',{Gap:'L1'},[text('PendingTitle','BodyMedium',str('Workbench.PlanAndWork.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted('PendingNote',str('Workbench.PlanAndWork.PendingNote',{id:bind('q.id')}))]),
+   frame('PendingWords',{Gap:'L1'},[text('PendingTitle','BodyMedium',str('Workbench.PlanAndWork.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary('PendingNote',str('Workbench.PlanAndWork.PendingNote',{id:bind('q.id')}))]),
    button('Inquire',str('Workbench.PlanAndWork.Inquire'),event('inquire',bind('q.id')))
   ])]}
  ],{role:'Status'}),when:not(equals('pending.length',0))},
@@ -109,7 +109,7 @@ const results:Placed={group:[
 /** 一覧の先頭の知らせ。まだ番号のない作成の依頼と、狭い幅で詳細に隠れる結果を示す。 */
 const notices:Placed={...frame('ListNotices',{...stack,PaddingBlock:'L4',PaddingInline:'L6'},[
  {part:'MadeItem',of:'Container.Card',each:{of:bind('made'),as:'q',key:bind('q.id')},children:[frame('MadeBody',line,[
-  frame('MadeWords',{Gap:'L1'},[text('MadeTitle','BodyMedium',str('Workbench.PlanAndWork.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted('MadeNote',str('Workbench.PlanAndWork.PendingNote',{id:bind('q.id')}))]),
+  frame('MadeWords',{Gap:'L1'},[text('MadeTitle','BodyMedium',str('Workbench.PlanAndWork.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary('MadeNote',str('Workbench.PlanAndWork.PendingNote',{id:bind('q.id')}))]),
   button('InquireMade',str('Workbench.PlanAndWork.Inquire'),event('inquire',bind('q.id')))
  ])]},
  {...paragraph('ListNotice',bind('told')),props:{role:'Status'},when:present('told')}
@@ -118,14 +118,14 @@ const notices:Placed={...frame('ListNotices',{...stack,PaddingBlock:'L4',Padding
 const control=(id:string,label:Value,command:Value,test:Test,variant?:string):Placed=>when(test,button(id,label,event('run',command),{disabled:bind('waiting')},variant))
 const taskIs=(...list:readonly WorkState[]):Test=>any(...list.map(x=>equals('task.state',x)))
 const goalIs=(...list:readonly WorkState[]):Test=>any(...list.map(x=>equals('objective.state',x)))
-const denied=when(not(editable),muted('Denied',str('Workbench.PlanAndWork.ReadOnly')))
+const denied=when(not(editable),secondary('Denied',str('Workbench.PlanAndWork.ReadOnly')))
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>({part:id+'Field',of:'FormField.Primary',props:{label,required,...(props.error===undefined?{}:{error:props.error})},children:[{part:id,of,props:Object.fromEntries(Object.entries({label,...(required?{required:true}:{}),...props}).filter(([k])=>k!=='error'))}]})
 /** 判断の枠。保存と適用を分ける。 */
 const decision:Placed={part:'Decision',of:'Container.Card',when:present('decision'),children:[frame('DecisionBody',{Gap:'L6'},[
  frame('DecisionHead',line,[text('DecisionTitle','BodyLarge',bind('decision.question'),{role:'Strong',weight:'Bold'}),
   badge('DecisionState',choose(equals('decision.state','Open'),str('Workbench.PlanAndWork.Decision.Open'),choose(equals('decision.state','Saved'),str('Workbench.PlanAndWork.Decision.Saved'),str('Workbench.PlanAndWork.Decision.Applied'))),choose(equals('decision.state','Applied'),'Success','Warning'),'Outlined')]),
  paragraph('DecisionWhy',bind('decision.why')),
- frame('DecisionBasis',row,[muted('DecisionBasisLabel',str('Workbench.PlanAndWork.Decision.Basis')),button('OpenBasis',bind('decision.attempt'),event('showAttempt',bind('decision.attempt')))]),
+ frame('DecisionBasis',row,[secondary('DecisionBasisLabel',str('Workbench.PlanAndWork.Decision.Basis')),button('OpenBasis',bind('decision.attempt'),event('showAttempt',bind('decision.attempt')))]),
  {...frame('Stale',{Gap:'L3'},[
   paragraph('StaleNote',str('Workbench.PlanAndWork.Decision.Stale',{attempt:bind('stale.basis')})),
   {...pair('StaleReason',str('Workbench.PlanAndWork.Reason'),bind('stale.reason')),when:present('stale.reason')},
@@ -135,7 +135,7 @@ const decision:Placed={part:'Decision',of:'Container.Card',when:present('decisio
   {part:'Answer',of:'RadioGroup.Primary',props:{label:str('Workbench.PlanAndWork.Decision.Answer'),value:bind('picked'),error:choose('unanswered',str('Workbench.PlanAndWork.Decision.Choose')),onChange:event('answer'),options:repeat({of:bind('decision.options'),as:'x',key:bind('x.id')},{id:bind('x.id'),label:bind('x.label'),description:bind('x.effect')})}},
   field('Reason',str('Workbench.PlanAndWork.Reason'),'TextArea.Primary',{value:bind('draft.reason'),onChange:event('explain')}),
   frame('AnswerActs',row,[button('SaveAnswer',str('Workbench.PlanAndWork.Decision.Save'),event('saveAnswer'),{disabled:bind('waiting')},'Primary'),when(bind('rewriting'),button('KeepAnswer',str('Standard.Action.Cancel'),event('dropDraft')))]),
-  muted('SaveNote',str('Workbench.PlanAndWork.Decision.SaveNote'))
+  secondary('SaveNote',str('Workbench.PlanAndWork.Decision.SaveNote'))
  ],when:all(editable,'answering')},
  {group:[
   pairs('SavedPairs',pair('SavedOption',str('Workbench.PlanAndWork.Decision.Answer'),bind('savedOption')),{...pair('SavedReason',str('Workbench.PlanAndWork.Reason'),bind('decision.reason')),when:present('decision.reason')}),
@@ -151,8 +151,8 @@ const attempts:Placed={group:[
  when(equals('task.attempts.length',0),state('NoAttempts','Empty',str('Workbench.PlanAndWork.Attempt.None'))),
  {part:'Attempts',of:'Accordion.Primary',when:not(equals('task.attempts.length',0)),props:{expanded:bind('openAttempts'),onExpandedChange:event('openAttempt'),items:repeat({of:bind('attemptRows'),as:'a',key:bind('a.id')},{
   id:bind('a.id'),
-  title:nodes(frame('AttemptName',row,[{part:'AttemptId',of:'Identifier.Primary',props:{value:bind('a.id')}},badge('AttemptState',bind('a.label'),bind('a.tone'))])),
-  supplement:nodes(muted('AttemptTime',bind('a.time'))),
+  title:nodes(frame('AttemptName',row,[{part:'AttemptId',of:'Identifier.Primary',props:{value:bind('a.id'),essential:true}},badge('AttemptState',bind('a.label'),bind('a.tone'))])),
+  supplement:nodes(secondary('AttemptTime',bind('a.time'))),
   body:nodes(frame('AttemptBody',{Gap:'L6',PaddingInline:'L4',PaddingBlock:'L4'},[
    paragraph('AttemptOutcome',bind('a.outcome')),
    {part:'Measures',of:'Table.Primary',when:not(equals('a.measures.length',0)),props:{label:str('Workbench.PlanAndWork.Attempt.Measures'),headers:[nodes(words(str('Workbench.PlanAndWork.Measure.Name'))),nodes(words(str('Workbench.PlanAndWork.Measure.Value'))),nodes(words(str('Workbench.PlanAndWork.Measure.Goal'))),nodes(words(str('Workbench.PlanAndWork.Measure.Met')))],
@@ -168,19 +168,19 @@ const overview=str('Workbench.PlanAndWork.Section.Overview'),tasksTitle=str('Wor
 const milestone:Placed={...sections('MilestoneSections',str('Workbench.PlanAndWork.Section.Milestone'),[
  {id:'overview',title:overview,content:[paragraph('MilestoneGoal',bind('milestone.goal')),
   pairs('MilestonePairs',pair('MilestoneDue',str('Workbench.PlanAndWork.Mark.Milestone'),bind('subject.due')),pair('MilestoneOwner',str('Workbench.PlanAndWork.Column.Owner'),bind('subject.owner')),pair('MilestoneRest',str('Workbench.PlanAndWork.Unfinished'),str('Workbench.PlanAndWork.Count',{count:bind('unfinished')}))),
-  {...muted('MilestonePast',bind('past')),when:present('past')}]},
+  {...secondary('MilestonePast',bind('past')),when:present('past')}]},
  {id:'scope',title:str('Workbench.PlanAndWork.Section.Scope'),content:[text('ScopeIn','BodyMedium',str('Workbench.PlanAndWork.Scope.In'),{weight:'Bold'}),paragraph('ScopeInText',bind('milestone.scope')),text('ScopeOut','BodyMedium',str('Workbench.PlanAndWork.Scope.Out'),{weight:'Bold'}),paragraph('ScopeOutText',bind('milestone.excluded'))]},
  {id:'objectives',title:str('Workbench.PlanAndWork.Section.Objectives'),content:[objects('MilestoneObjectives',str('Workbench.PlanAndWork.Section.Objectives'),'children1',str('Workbench.PlanAndWork.NoObjectives'))]},
  {id:'offerings',title:str('Workbench.PlanAndWork.Section.Offerings'),content:[
   when(equals('milestone.offerings.length',0),state('NoOfferings','Empty',str('Workbench.PlanAndWork.NoOfferings'))),
   {part:'Offerings',of:'Table.Primary',when:not(equals('milestone.offerings.length',0)),props:{label:str('Workbench.PlanAndWork.Section.Offerings'),headers:[nodes(words(str('Workbench.PlanAndWork.Offering.Name'))),nodes(words(str('Workbench.PlanAndWork.Offering.When'))),nodes(words(str('Workbench.PlanAndWork.Column.State')))],rows:repeat({of:bind('milestone.offerings'),as:'f',key:bind('f.name')},{id:bind('f.name'),cells:[nodes(words(bind('f.name'))),nodes(words(bind('f.when'))),nodes(words(bind('f.state')))]})}},
-  muted('OfferingNote',str('Workbench.PlanAndWork.OfferingNote'))]},
+  secondary('OfferingNote',str('Workbench.PlanAndWork.OfferingNote'))]},
  {id:'evidence',title:str('Workbench.PlanAndWork.Section.Evidence'),content:[references('MilestoneEvidence',str('Workbench.PlanAndWork.Section.Evidence'),'milestone.evidence',str('Workbench.PlanAndWork.NoEvidence'))]}
 ]),when:present('milestone')}
 const objective:Placed={...sections('ObjectiveSections',str('Workbench.PlanAndWork.Section.Objective'),[
  {id:'overview',title:overview,content:[paragraph('ObjectiveSummary',bind('objective.summary')),
   pairs('ObjectivePairs',pair('ObjectiveDue',str('Workbench.PlanAndWork.Column.Due'),bind('subject.due')),pair('ObjectiveOwner',str('Workbench.PlanAndWork.Column.Owner'),bind('subject.owner')),pair('ObjectiveRest',str('Workbench.PlanAndWork.Unfinished'),str('Workbench.PlanAndWork.Count',{count:bind('unfinished')}))),
-  {...muted('ObjectivePast',bind('past')),when:present('past')},
+  {...secondary('ObjectivePast',bind('past')),when:present('past')},
   objects('ObjectiveParent',str('Workbench.PlanAndWork.Parent'),'parents',str('Workbench.PlanAndWork.NoParent'))]},
  {id:'criteria',title:str('Workbench.PlanAndWork.Section.Criteria'),content:[
   {part:'Criteria',of:'Table.Primary',props:{label:str('Workbench.PlanAndWork.Section.Criteria'),headers:[nodes(words(str('Workbench.PlanAndWork.Criterion.Text'))),nodes(words(str('Workbench.PlanAndWork.Measure.Met'))),nodes(words(str('Workbench.PlanAndWork.Criterion.Note')))],
@@ -189,7 +189,7 @@ const objective:Placed={...sections('ObjectiveSections',str('Workbench.PlanAndWo
   {part:'Acceptance',of:'Container.Card',when:present('objective.acceptance'),children:[frame('AcceptanceBody',{Gap:'L6'},[
    text('AcceptanceTitle','BodyLarge',str('Workbench.PlanAndWork.Acceptance.Title'),{role:'Strong',weight:'Bold'}),
    {group:[
-    muted('AcceptanceNote',str('Workbench.PlanAndWork.Acceptance.Note')),
+    secondary('AcceptanceNote',str('Workbench.PlanAndWork.Acceptance.Note')),
     {part:'AcceptanceAnswer',of:'RadioGroup.Primary',props:{label:str('Workbench.PlanAndWork.Acceptance.Answer'),value:bind('picked'),error:choose('unanswered',str('Workbench.PlanAndWork.Acceptance.Choose')),description:choose('unmet',str('Workbench.PlanAndWork.Acceptance.Blocked')),onChange:event('answer'),options:[
      {id:'Accept',label:str('Workbench.PlanAndWork.Acceptance.Accept'),disabled:bind('unmet')},{id:'Return',label:str('Workbench.PlanAndWork.Acceptance.Return')},{id:'Hold',label:str('Workbench.PlanAndWork.Acceptance.Hold')}
     ]}},
@@ -207,15 +207,15 @@ const objective:Placed={...sections('ObjectiveSections',str('Workbench.PlanAndWo
    control('PauseObjective',str('Workbench.PlanAndWork.Run.Pause'),{do:'pause',target:bind('selectedId'),revision:bind('model.revision')},all(editable,goalIs('Running'))),
    control('ResumeObjective',str('Workbench.PlanAndWork.Run.Resume'),{do:'resume',target:bind('selectedId'),revision:bind('model.revision')},all(editable,goalIs('Paused')),'Primary')
   ]),
-  when(goalIs('Running','Paused'),muted('PauseNote',str('Workbench.PlanAndWork.Run.PauseNote'))),
-  when(goalIs('Returned'),muted('ReturnedNote',str('Workbench.PlanAndWork.Run.ReturnedNote'))),
-  when(goalIs('Ended','Accepted'),muted('EndedNote',str('Workbench.PlanAndWork.Run.EndedNote'))),
+  when(goalIs('Running','Paused'),secondary('PauseNote',str('Workbench.PlanAndWork.Run.PauseNote'))),
+  when(goalIs('Returned'),secondary('ReturnedNote',str('Workbench.PlanAndWork.Run.ReturnedNote'))),
+  when(goalIs('Ended','Accepted'),secondary('EndedNote',str('Workbench.PlanAndWork.Run.EndedNote'))),
   {...denied,id:'ObjectiveDenied'}]}
 ]),when:present('objective')}
 const task:Placed={...sections('TaskSections',str('Workbench.PlanAndWork.Section.Task'),[
  {id:'overview',title:overview,content:[
   pairs('TaskPairs',pair('TaskOwner',str('Workbench.PlanAndWork.Column.Owner'),bind('subject.owner')),pair('TaskDue',str('Workbench.PlanAndWork.Column.Due'),bind('subject.due')),pair('TaskAttempts',str('Workbench.PlanAndWork.Section.Attempts'),str('Workbench.PlanAndWork.Count',{count:bind('task.attempts.length')}))),
-  {...muted('TaskPast',bind('past')),when:present('past')},
+  {...secondary('TaskPast',bind('past')),when:present('past')},
   objects('TaskParent',str('Workbench.PlanAndWork.Parent'),'parents',str('Workbench.PlanAndWork.NoParent'))]},
  {id:'execution',title:str('Workbench.PlanAndWork.Section.Execution'),content:[
   decision,
@@ -224,9 +224,9 @@ const task:Placed={...sections('TaskSections',str('Workbench.PlanAndWork.Section
    control('RetryTask',str('Workbench.PlanAndWork.Run.Retry'),{do:'start',target:bind('selectedId'),revision:bind('model.revision')},all(editable,taskIs('Failed','Cancelled')),'Primary'),
    when(all(editable,taskIs('Running','Queued')),button('CancelTask',str('Workbench.PlanAndWork.Run.Cancel'),event('askCancel'),{disabled:bind('waiting')}))
   ]),
-  when(all(taskIs('Untried'),'blocked'),muted('BlockedNote',str('Workbench.PlanAndWork.Run.Blocked'))),
-  when(taskIs('Paused'),muted('PausedNote',str('Workbench.PlanAndWork.Run.PausedNote'))),
-  when(taskIs('Done'),muted('DoneNote',str('Workbench.PlanAndWork.Run.DoneNote'))),
+  when(all(taskIs('Untried'),'blocked'),secondary('BlockedNote',str('Workbench.PlanAndWork.Run.Blocked'))),
+  when(taskIs('Paused'),secondary('PausedNote',str('Workbench.PlanAndWork.Run.PausedNote'))),
+  when(taskIs('Done'),secondary('DoneNote',str('Workbench.PlanAndWork.Run.DoneNote'))),
   when(not(present('decision')),{...denied,id:'TaskDenied'})]},
  {id:'definition',title:str('Workbench.PlanAndWork.Section.Definition'),content:[paragraph('TaskDefinition',bind('task.definition')),
   objects('Requires',str('Workbench.PlanAndWork.Requires'),'requires',str('Workbench.PlanAndWork.NoRequires')),
@@ -241,11 +241,10 @@ const detail:Placed={part:'Detail',of:'Container.Panel',props:{label:str('Workbe
    frame('DetailNames',row,[{part:'DetailId',of:'Identifier.Copyable',when:present('subject'),props:{value:bind('subject.id')}},when(present('subject'),badge('DetailState',bind('subject.label'),bind('subject.tone')))]),
    frame('DetailActs',{...row,Gap:'L3'},[
     when(all(editable,'revisable'),button('Edit',str('Workbench.PlanAndWork.Edit'),event('openForm','edit'),{disabled:bind('waiting')})),
-    when(all(editable,present('subject'),not('settled')),button('Reschedule',str('Workbench.PlanAndWork.Reschedule'),event('openForm','due'),{disabled:bind('waiting')})),
-    when(wide,iconButton('Widen',choose(equals('display','detail'),'split','maximize'),choose(equals('display','detail'),str('Workbench.PlanAndWork.ShowBoth'),str('Workbench.PlanAndWork.Widen')),event('show',choose(equals('display','detail'),'both','detail'))))
+    when(all(editable,present('subject'),not('settled')),button('Reschedule',str('Workbench.PlanAndWork.Reschedule'),event('openForm','due'),{disabled:bind('waiting')}))
    ])
   ]),
-  when(present('subject'),text('DetailName','HeadingSmall',bind('subject.name'),{role:'Heading2'})),
+  when(present('subject'),text('DetailName','HeadingSmall',bind('subject.name'),{role:'Heading2',tone:'Strong'})),
   results
  ])],
  children:[milestone,objective,task,
@@ -263,15 +262,15 @@ const formDialog:Placed={part:'FormDialog',of:'Dialog.Primary',when:present('for
   input('FormDue',str('Workbench.PlanAndWork.Column.Due'),'DateField.Date','due'),
   input('FormDefinition',str('Workbench.PlanAndWork.Form.Definition'),'TextArea.Primary','definition',{rows:5}),
   when(equals('input.kind','Objective'),input('FormCriteria',str('Workbench.PlanAndWork.Section.Criteria'),'TextArea.Primary','criteria',{rows:4,invalid:bind('criteriaMissing'),error:choose('criteriaMissing',str('Workbench.PlanAndWork.Form.CriteriaMissing'))},true)),
-  when(equals('input.kind','Objective'),muted('FormCriteriaNote',str('Workbench.PlanAndWork.Form.CriteriaNote')))
+  when(equals('input.kind','Objective'),secondary('FormCriteriaNote',str('Workbench.PlanAndWork.Form.CriteriaNote')))
  ],when:not(equals('form','due'))},
  {group:[
   pairs('DuePairs',pair('DueNow',str('Workbench.PlanAndWork.Form.DueNow'),bind('subject.due')),pair('DueRest',str('Workbench.PlanAndWork.Unfinished'),str('Workbench.PlanAndWork.Count',{count:bind('unfinished')}))),
   input('NewDue',str('Workbench.PlanAndWork.Form.NewDue'),'DateField.Date','due',{invalid:bind('dueMissing'),error:choose('dueMissing',str('Workbench.PlanAndWork.Form.DueMissing'))},true),
   input('DueReason',str('Workbench.PlanAndWork.Reason'),'TextArea.Primary','reason'),
-  muted('DueNote',str('Workbench.PlanAndWork.Form.DueNote'))
+  secondary('DueNote',str('Workbench.PlanAndWork.Form.DueNote'))
  ],when:equals('form','due')},
- {...frame('FormPending',line,[muted('FormPendingNote',str('Workbench.PlanAndWork.Form.Unsure')),button('InquireForm',str('Workbench.PlanAndWork.Inquire'),event('inquire',bind('sent')))],{role:'Alert'}),when:all('formUnsure',present('sent'))},
+ {...frame('FormPending',line,[secondary('FormPendingNote',str('Workbench.PlanAndWork.Form.Unsure')),button('InquireForm',str('Workbench.PlanAndWork.Inquire'),event('inquire',bind('sent')))],{role:'Alert'}),when:all('formUnsure',present('sent'))},
  {...text('FormFailure','BodyMedium',bind('formFailure'),{role:'Alert'}),when:present('formFailure')},
  frame('FormActs',{...row,Justify:'End'},[button('FormCancel',str('Standard.Action.Cancel'),event('closeForm')),button('FormSave',str('Workbench.PlanAndWork.Form.Save'),event('saveForm'),{disabled:bind('formUnsure')},'Primary')])
 ])]}
@@ -292,6 +291,7 @@ export default {
  id:'SCR-000025',
  name:'PlanAndWork',
  types:{
+  Detail:{key:'text',value:'text'},
   LeavePurpose:['Move','SignOut'],
   View:views.map(x=>x.id),
   Status:['Loading','Failure','Denied','Ready'],
@@ -350,7 +350,6 @@ export default {
   FormMode:['create','edit','due'],
   Input:{kind:'text',name:'text',parent:'text',owner:'text',due:'text',definition:'text',criteria:'text',reason:'text'},
   FormPart:['kind','name','parent','owner','due','definition','criteria','reason'],
-  Display:['both','detail'],
   Choice:{id:'text',label:'str'}
  },
  properties:{
@@ -359,8 +358,9 @@ export default {
   origin:{type:'str?',note:'元の画面へ戻る操作の文言。参照から着いたときだけ渡す'},
   narrow:{type:'boolean',default:false},
   memoryId:{type:'text',note:'選択・条件・見方を覚える名前。本人と使用先が同じ間だけ、同じ名前を渡す'},
-  view:{type:'View',state:true,default:'hierarchy',remember:'memoryId'},
-  display:{type:'Display',state:true,default:'both',remember:'memoryId'},
+  initialView:{type:'text?',note:'最初の表示。別に開いた表示が、元の表示から始めるために使う。知らない値なら、いつもの最初の表示'},
+  view:{type:'View',state:true,initial:({initialView}:Pick<Scope,'initialView'>)=>views.find(x=>x.id===initialView)?.id??'hierarchy',remember:'memoryId'},
+  display:{type:'SplitSwitcher.SplitShown',state:true,default:'Both',remember:'memoryId',note:'広い幅で、左右のどちらを見せるか'},
   chosenId:{type:'text?',state:true,remember:'memoryId',note:'利用者が選んだ対象'},
   chosenStep:{type:'number',state:true,default:0,remember:'memoryId',note:'狭い幅で、利用者が開いた段'},
   taken:{type:'number?',state:true,remember:'memoryId',note:'利用者が選び直したときに着いていた対象の番号。新しい対象が着くまで、利用者の選択を使う'},
@@ -384,6 +384,7 @@ export default {
   fresh:{type:'boolean',note:'まだ選び直していない、新しい対象が着いているか',get:({arrival,taken}:Scope)=>!!arrival&&taken!==arrival.turn},
   selectedId:{type:'text',get:({arrival,fresh,chosenId,model}:Scope)=>fresh&&arrival?arrival.item:chosenId??model.milestones.find(x=>x.state==='Active')?.id??''},
   step:{type:'number',note:'狭い幅で見せる段。0 は一覧、1 は詳細。絞り込みだけを渡されたときは、一覧から始める',get:({fresh,arrival,chosenStep}:Scope)=>fresh?arrival?.part==='tasks'||arrival?.part?.startsWith('state:')?0:1:chosenStep},
+  sides:{type:'SplitSwitcher.SplitShown',note:'いまの見せ方。一覧だけにしていても、別の画面から着いた対象は詳細も並べて見せる',get:({fresh,step,display}:Scope)=>fresh&&step>0&&display==='First'?'Both':display},
   terms:{type:'Terms',get:({arrival,given}:Scope)=>{
    if(arrival&&given?.turn!==arrival.turn&&(arrival.part==='tasks'||arrival.part?.startsWith('state:')))return {...empty,turn:arrival.turn,milestone:arrival.item,state:arrival.part.slice(6)&&arrival.part!=='tasks'?arrival.part.slice(6):''}
    return given??empty
@@ -394,7 +395,7 @@ export default {
   task:{type:'Task?',get:({model,selectedId}:Scope)=>model.tasks.find(x=>x.id===selectedId)},
   facts:{type:'Fact[]',note:'すべての対象の、一覧に出す値。先頭は、所属のない対象をまとめる行',get:({model}:Scope):readonly Fact[]=>{
    const of=(kind:Fact['kind'],x:Milestone|Objective|Task):Fact=>({id:x.id,kind,name:x.name,code:x.id,state:x.state,label:states[x.state].label,tone:states[x.state].tone,owner:x.owner??unowned,due:x.due?short(x.due):unset})
-   return [{id:loose,kind:'Milestone',name:str('Workbench.PlanAndWork.Unassigned'),code:'',state:'Planned',label:'',tone:'Muted',owner:'',due:''},...model.milestones.map(x=>of('Milestone',x)),...model.objectives.map(x=>of('Objective',x)),...model.tasks.map(x=>of('Task',x))]
+   return [{id:loose,kind:'Milestone',name:str('Workbench.PlanAndWork.Unassigned'),code:'',state:'Planned',label:'',tone:'Quiet',owner:'',due:''},...model.milestones.map(x=>of('Milestone',x)),...model.objectives.map(x=>of('Objective',x)),...model.tasks.map(x=>of('Task',x))]
   }},
   subject:{type:'Fact?',get:({facts,selectedId}:Scope)=>selectedId===loose?undefined:facts.find(x=>x.id===selectedId)},
   shown:{type:'Task[]',note:'条件に合うタスク',get:({model,terms:{query,milestone,objective,state:at}}:Scope)=>{
@@ -455,7 +456,7 @@ export default {
   waiting:{type:'boolean',note:'結果が分からない依頼があり、同じ対象への操作を止めているか',get:({pending}:Scope)=>!!pending.length},
   made:{type:'Request[]',note:'まだ番号のない、作成の依頼',get:({model,sent}:Scope)=>model.requests.filter(x=>!x.target&&x.id!==sent)},
   formUnsure:{type:'boolean',note:'対話の保存の結果が分からないか',get:({model,sent}:Scope)=>model.requests.some(x=>x.id===sent)},
-  told:{type:'str?',note:'一覧の側に示す結果。狭い幅で詳細が隠れているときと、対象のない依頼の結果',get:({result,narrow,step,selectedId}:Scope)=>result&&(!result.target||narrow&&!step&&result.target===selectedId)?result.text:undefined},
+  told:{type:'str?',note:'一覧の側に示す結果。詳細が隠れているときと、対象のない依頼の結果',get:({result,narrow,step,sides,selectedId}:Scope)=>result&&(!result.target||(narrow?!step:sides==='First')&&result.target===selectedId)?result.text:undefined},
   outcome:{type:'str?',get:({result,selectedId}:Scope)=>result?.target===selectedId?result.text:undefined},
   parentHere:{type:'text',note:'作るときに、最初に選んでおく所属先',get:({objective,task}:Scope)=>objective?.id??task?.objective??''},
   filled:{type:'Input',note:'選んだ対象の、いまの内容。編集と期限の対話の最初の値',get:({milestone,objective,task,subject}:Scope):Input=>{
@@ -475,13 +476,15 @@ export default {
   execute:{args:['Command'],returns:'Outcome',note:'実行・回答・受入・作成・編集・期限の要求。反映を確かめたら Done、断ったら Refused、結果が分からなければ Unknown を返し、model.requests に加える。編集の間に版が進んで断るときは、理由に、欄を閉じて開き直すと最新の内容から書き直せることを含める'},
   refresh:{returns:'boolean',note:'最新の値を取り直す要求。取り直せたら true'},
   open:{args:['Reference'],note:'根拠・成果物・証拠の、記録がある画面へ進む要求'},
-  goBack:{note:'元の画面へ戻る要求'}
+  goBack:{note:'元の画面へ戻る要求'},
+  detach:{args:['Detail[]'],note:'表示と選択中の対象を添えて、同じ画面を別に開くよう求める'}
  },
  methods:{
   changeView:{args:['text'],run:({setView}:Methods,to:string)=>{const at=views.find(x=>x.id===to);if(at)setView(at.id)}},
-  show:{args:['Display'],run:({setDisplay}:Methods,to:'both'|'detail')=>setDisplay(to)},
+  show:{args:['SplitSwitcher.SplitShown'],run:({fresh,selectedId,step,keep,setDisplay}:Methods,to:Methods['display'])=>{if(fresh)keep(selectedId,step);setDisplay(to)}},
+  reveal:{args:['SplitSwitcher.SplitShown'],note:'広い幅で、その側を隠しているときは、並べた表示へ戻す。入力・結果・焦点を、隠れた側に残さない',run:({narrow,sides,setDisplay}:Methods,side:Methods['display'])=>{if(!narrow&&sides!=='Both'&&sides!==side)setDisplay('Both')}},
   showPath:{args:['boolean'],run:({setPath}:Methods,on:boolean)=>setPath(on)},
-  keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken}:Methods,id:string,step:number)=>{setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
+  keep:{args:['text','number'],note:'利用者の選択として覚える。対象のない結果は、次の対象を選んだら消す',run:({arrival,result,setResult,setChosenId,setChosenStep,setTaken,sides,display,setDisplay}:Methods,id:string,step:number)=>{if(sides!==display)setDisplay(sides);setChosenId(id);setChosenStep(step);setTaken(arrival?.turn);if(result&&!result.target)setResult(undefined)}},
   choose:{args:['text'],run:({keep,facts,closed,setClosed}:Methods,id:string)=>{
    if(id===loose)setClosed(closed.includes(id)?closed.filter(x=>x!==id):[...closed,id])
    else if(facts.some(x=>x.id===id))keep(id,1)
@@ -492,26 +495,26 @@ export default {
   expand:{args:['text[]'],run:({facts,setClosed}:Methods,open:readonly string[])=>setClosed(facts.filter(x=>x.kind!=='Task'&&!open.includes(x.id)).map(x=>x.id))},
   toggleLane:{args:['text'],run:({openLanes,setOpenLanes}:Methods,id:string)=>setOpenLanes(openLanes.includes(id)?openLanes.filter(x=>x!==id):[...openLanes,id])},
   openAttempt:{args:['text[]'],run:({opened,task,keep,setOpened}:Methods,attempts:readonly string[])=>{if(!task)return;keep(task.id,1);setOpened([...opened.filter(x=>x.task!==task.id),{task:task.id,attempts}])}},
-  showAttempt:{args:['text'],run:({openAttempts,openAttempt,afterUpdate,children}:Methods,id:string)=>{openAttempt([...new Set([...openAttempts,id])]);afterUpdate(()=>children.TaskSections?.visit('attempts'))}},
+  showAttempt:{args:['text'],run:({openAttempts,openAttempt,afterUpdate,reveal,children}:Methods,id:string)=>{openAttempt([...new Set([...openAttempts,id])]);reveal('Second');afterUpdate(()=>children.TaskSections?.visit('attempts'))}},
   leave:{args:['Reference'],note:'証拠などから離れる前に、いまの選択を覚える。戻ると、同じ対象・同じ試行から続ける',run:({selectedId,keep,setOpened,opened,task,openAttempts,setLeft,open}:Methods,to:Reference)=>{
    keep(selectedId,1);setLeft({target:selectedId,item:to.item})
    if(task)setOpened([...opened.filter(x=>x.task!==task.id),{task:task.id,attempts:openAttempts}])
    open(to)
   }},
-  run:{args:['Command'],returns:'boolean',note:'要求を頼み、答えのとおりに示す。結果が分からない依頼は、置く側が model.requests で渡す',run:({execute,objective,waiting,selectedId,setResult,afterUpdate,children}:Methods,command:Command)=>{
+  run:{args:['Command'],returns:'boolean',note:'要求を頼み、答えのとおりに示す。結果が分からない依頼は、置く側が model.requests で渡す',run:({execute,objective,waiting,selectedId,setResult,afterUpdate,reveal,children}:Methods,command:Command)=>{
    if(waiting)return false
    const r=execute(command);setResult(r.status==='Unknown'?undefined:{target:selectedId,text:r.text})
    // 押した操作が消えるため、結果のある節か、入れ替わった操作へ焦点を移す。
-   if(r.status==='Done'&&objective&&(command.do==='start'||command.do==='pause'||command.do==='resume'))afterUpdate(()=>(children.PauseObjective??children.ResumeObjective)?.focus())
-   if(r.status!=='Refused'&&(command.do==='answer'||command.do==='apply'||command.do==='start'||command.do==='cancel'))afterUpdate(()=>children.TaskSections?.visit('execution'))
-   if(r.status==='Unknown'&&objective&&command.do!=='accept')afterUpdate(()=>children.Detail?.focus())
-   if(r.status!=='Refused'&&command.do==='accept')afterUpdate(()=>children.ObjectiveSections?.visit('criteria'))
+   if(r.status==='Done'&&objective&&(command.do==='start'||command.do==='pause'||command.do==='resume')){reveal('Second');afterUpdate(()=>(children.PauseObjective??children.ResumeObjective)?.focus())}
+   if(r.status!=='Refused'&&(command.do==='answer'||command.do==='apply'||command.do==='start'||command.do==='cancel')){reveal('Second');afterUpdate(()=>children.TaskSections?.visit('execution'))}
+   if(r.status==='Unknown'&&objective&&command.do!=='accept'){reveal('Second');afterUpdate(()=>children.Detail?.focus())}
+   if(r.status!=='Refused'&&command.do==='accept'){reveal('Second');afterUpdate(()=>children.ObjectiveSections?.visit('criteria'))}
    return r.status==='Done'
   }},
-  inquire:{args:['text'],note:'結果が分からない依頼を照会する。対話から出した依頼だけで対話を閉じ、ほかの依頼は結果だけを示す',run:({execute,model,selectedId,sent,setSent,setForm,setFormFailure,setResult,keep,afterUpdate,children}:Methods,id:string)=>{
+  inquire:{args:['text'],note:'結果が分からない依頼を照会する。対話から出した依頼だけで対話を閉じ、ほかの依頼は結果だけを示す',run:({execute,model,selectedId,sent,setSent,setForm,setFormFailure,setResult,keep,afterUpdate,reveal,children}:Methods,id:string)=>{
    const at=model.requests.find(x=>x.id===id)?.target,r=execute({do:'inquire',request:id}),mine=id===sent
    if(r.status==='Unknown'){if(!mine)setResult({target:at?selectedId:'',text:str('Workbench.Shared.StillUnsure')});return}
-   if(!mine){setResult({target:at?selectedId:'',text:r.text});afterUpdate(()=>(at?children.Detail:children.Hierarchy??children.Schedule??children.Lanes??children.Links)?.focus());return}
+   if(!mine){setResult({target:at?selectedId:'',text:r.text});reveal(at?'Second':'First');afterUpdate(()=>(at?children.Detail:children.Hierarchy??children.Schedule??children.Lanes??children.Links)?.focus());return}
    setSent(undefined)
    if(r.status==='Refused'){setFormFailure(r.text);return}
    setForm(undefined);const to=r.created??selectedId;keep(to,1);setResult({target:to,text:r.text})
@@ -520,7 +523,7 @@ export default {
   write:{args:['Draft'],note:'保存した内容と同じになったら、書きかけとして残さない',run:({drafts,kept,setDrafts}:Methods,d:Draft)=>setDrafts([...drafts.filter(x=>x.id!==d.id||x.basis!==d.basis),...d.option===kept.option&&d.reason===kept.reason?[]:[d]])},
   answer:{args:['text'],run:({draft,write}:Methods,option:string)=>write({...draft,option})},
   explain:{args:['text'],run:({draft,write}:Methods,reason:string)=>write({...draft,reason})},
-  rewrite:{note:'保存した回答を直す欄を出す。書きかけがあれば、続きから直す',run:({selectedId,setEditing,afterUpdate,children}:Methods)=>{setEditing(selectedId);afterUpdate(()=>children.TaskSections?.visit('execution'))}},
+  rewrite:{note:'保存した回答を直す欄を出す。書きかけがあれば、続きから直す',run:({selectedId,setEditing,afterUpdate,reveal,children}:Methods)=>{setEditing(selectedId);reveal('Second');afterUpdate(()=>children.TaskSections?.visit('execution'))}},
   dropDraft:{run:({drafts,kept,setDrafts,setEditing}:Methods)=>{setDrafts(drafts.filter(x=>x.id!==kept.id||x.basis!==kept.basis));setEditing(undefined)}},
   dropStale:{run:({drafts,kept,setDrafts}:Methods)=>setDrafts(drafts.filter(x=>x.id!==kept.id||x.basis===kept.basis))},
   saveAnswer:{note:'回答の保存か、受入の判断。できたときだけ、下書きを消す。受入の判断を書いている間に計画が更新されたら、読み直してもらい、もう一度確定したときに送る',run:({draft,objective,model,unmet,setChecked,setResult,write,run,dropDraft}:Methods)=>{
@@ -548,8 +551,9 @@ export default {
    const id=r.created??selectedId
    keep(id,1);setResult({target:id,text:r.text})
   }},
+  detachView:{note:'入力と確認は渡さない',run:({view,selectedId,detach}:Methods)=>detach([{key:'state',value:view},...selectedId?[{key:'item',value:selectedId}]:[]])},
   update:{run:({refresh,selectedId,setResult}:Methods)=>{const ok=refresh();setResult({target:selectedId,text:ok?str('Workbench.PlanAndWork.Refreshed'):str('Workbench.PlanAndWork.RefreshFailed')})}},
-  focus:{public:true,note:'内容へ焦点を移す。部分を指して開いたときはその節へ、参照先から戻ったときは進んだ行へ移す',run:({arrival,fresh,left,selectedId,task,milestone,objective,narrow,step,children}:Methods)=>{
+  focus:{public:true,note:'内容へ焦点を移す。部分を指して開いたときはその節へ、参照先から戻ったときは進んだ行へ移す',run:({arrival,fresh,left,selectedId,task,milestone,objective,narrow,step,children,sides}:Methods)=>{
    const part=fresh?arrival?.part:undefined,at=!fresh&&left?.target===selectedId?left.item:undefined,
     row=(list:readonly Readonly<{to:Reference}>[]|undefined)=>at===undefined||!list?-1:list.findIndex(x=>x.to.item===at)
    if(row(task?.products)>=0&&children.Products?.focus(row(task?.products)))return
@@ -558,7 +562,7 @@ export default {
    if(part?.startsWith('attempt:')&&children.TaskSections){children.TaskSections.visit('attempts');return}
    if(part==='decision'&&children.TaskSections){children.TaskSections.visit('execution');return}
    if(part==='acceptance'&&children.ObjectiveSections){children.ObjectiveSections.visit('criteria');return}
-   ;(narrow&&!step?children.Hierarchy??children.Schedule??children.Lanes??children.Links:children.Detail)?.focus()
+   ;((narrow?!step:sides==='First')?children.Hierarchy??children.Schedule??children.Lanes??children.Links:children.Detail)?.focus()
   }}
  },
  guards:{LeaveGuard:{when:({drafts,written}:Scope)=>drafts.length>0||written,ask:'LeaveWithInput',args:({drafts,written}:Scope)=>({answers:[...new Set(drafts.map(x=>x.id))],form:written})}},
@@ -581,7 +585,9 @@ export default {
    actions:[frame('Tools',{...row,Gap:'L3'},[
     when(present('origin'),button('Back',bind('origin'),event('goBack'))),
     when(all(ready,editable),button('Create',str('Workbench.PlanAndWork.Create'),event('openForm','create'))),
-    iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update'))
+    iconButton('Refresh','refresh',str('Standard.Action.Refresh'),event('update')),
+    when(all(ready,not('narrow')),iconButton('Detach','detach',str('Standard.Action.OpenInNewTab'),event('detachView'))),
+    when(all(ready,not('narrow')),{part:'Shown',of:'SplitSwitcher.Primary',props:{first:str('Workbench.PlanAndWork.List'),second:str('Workbench.PlanAndWork.Detail'),value:bind('sides'),onChange:event('show')}})
    ])],
    filter:[when(all(ready,any(wide,equals('step',0))),{part:'Filter',of:'FilterBar.Primary',props:{label:str('Workbench.PlanAndWork.Search'),keepClear:true,value:bind('terms.query'),onChange:event('search','query',raised()),reset:choose('filtered',event('clearTerms')),shown:bind('shown.length'),total:bind('model.tasks.length')},children:[
     {part:'ByMilestone',of:'Select.Compact',props:{label:str('Workbench.PlanAndWork.Kind.Milestone'),value:bind('terms.milestone'),options:bind('milestoneOptions'),onChange:event('search','milestone',raised())}},
@@ -591,7 +597,8 @@ export default {
    ]})],
    children:[
     {part:'Sides',of:'SplitView.Primary',appearance:lowRegion,when:ready,props:{memoryId:concat(bind('memoryId'),' Sides'),narrow:choose('narrow',{method:'DrillDown',active:bind('step'),onChange:event('turnStep')}),regions:[
-     {name:str('Workbench.PlanAndWork.List'),min:30,visibility:choose('narrow','Visible',choose(equals('display','detail'),'Collapsed','Visible'))},{name:str('Workbench.PlanAndWork.Detail'),min:30}
+     {name:str('Workbench.PlanAndWork.List'),min:30,visibility:choose(all(not('narrow'),equals('sides','Second')),'Collapsed','Visible')},
+     {name:str('Workbench.PlanAndWork.Detail'),min:30,visibility:choose(all(not('narrow'),equals('sides','First')),'Collapsed','Visible')}
     ]},children:[
      frame('Listing',{WidthMode:'Fill',HeightMode:'Fill'},[notices,...[views4('Hierarchy',hierarchy),views4('Schedule',schedule),views4('Board',board),views4('Dependency',dependency)].map((x,i)=>({...x,part:['HierarchyPane','SchedulePane','BoardPane','DependencyPane'][i]!}))]),
      detail

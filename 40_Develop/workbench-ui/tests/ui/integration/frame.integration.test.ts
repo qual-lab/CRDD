@@ -99,6 +99,7 @@ const partial = [
   "Popover.Primary",
   "ScrollBar.Horizontal",
   "ScrollBar.Vertical",
+  "SplitSwitcher.Primary",
   "Splitter.Horizontal",
   "Splitter.Vertical",
   "TimelineBar.Primary",

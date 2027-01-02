@@ -208,11 +208,23 @@ const F = {
       ...p,
     }),
   "SegmentedControl.*": (v) => (p) =>
-    h(D.SegmentedControl, {
-      variant: v,
-      label: "l",
-      options: N,
-      value: "a",
+    // 文字だけの項目と、図柄を渡した項目。
+    [{}, { icon: "split" }].map((glyph, key) =>
+      h(D.SegmentedControl, {
+        key,
+        variant: v,
+        label: "l",
+        options: N.map((x) => ({ ...x, ...glyph })),
+        value: "a",
+        onChange: f,
+        ...p,
+      }),
+    ),
+  "SplitSwitcher.Primary": () => (p) =>
+    h(D.SplitSwitcher, {
+      first: "l",
+      second: "r",
+      value: "Both",
       onChange: f,
       ...p,
     }),
@@ -499,6 +511,14 @@ const F = {
       { thin: true },
       { orientation: "vertical" },
       { orientation: "vertical", thin: true },
+      // 系列の間の区切りは、値のある系列が隣り合うときだけ描く。
+      {
+        series: [
+          { id: "a", label: "a", color: "red" },
+          { id: "b", label: "b", color: "blue" },
+        ],
+        data: [{ id: "x", label: "x", values: { a: 1, b: 1 } }],
+      },
     ].map((x, i) =>
       h(D.BarChart, {
         key: i,
@@ -747,8 +767,9 @@ const F = {
       ),
     );
   },
-  "ChangedFileItem.Primary": () => (p) =>
+  "ChangedFileItem.*": (v) => (p) =>
     h(D.ChangedFileItem, {
+      variant: v,
       kind: "Added",
       path: "a/b",
       lines: { added: 1, removed: 1 },
@@ -757,8 +778,9 @@ const F = {
       trailing: "t",
       ...p,
     }),
-  "CommitHistoryItem.Primary": () => (p) =>
+  "CommitHistoryItem.*": (v) => (p) =>
     h(D.CommitHistoryItem, {
+      variant: v,
       title: "t",
       author: "a",
       when: "w",
@@ -940,6 +962,20 @@ const idle: readonly string[] = [
   "ExecutionMonitor.Primary NarrowRow.Overline",
   "ChangedFileItem.Primary Overline",
   "CommitHistoryItem.Primary Row.Overline",
+  // 一段の表示は、二段のための件名・補足の欄を使わない。
+  "ChangedFileItem.Compact Title",
+  "ChangedFileItem.Compact SupportingText",
+  "ChangedFileItem.Compact Overline",
+  "ChangedFileItem.Compact FileName.Container.Width",
+  "ChangedFileItem.Compact Folder.Container.Width",
+  "CommitHistoryItem.Compact Row.Title",
+  "CommitHistoryItem.Compact Row.SupportingText",
+  "CommitHistoryItem.Compact Row.Overline",
+  // 表示切替は図柄だけ、時間軸の切替は文字だけで示す。
+  "SplitSwitcher.Primary Choices.Label",
+  "SplitSwitcher.Primary Choices.CurrentLabel",
+  "Timeline.Primary Unit.Glyph",
+  "Timeline.Primary NameWidth.Glyph",
 ];
 // 描画の計算だけを持つ Variant（スクロールバーは送る領域の根へ値を渡す）。
 const none = new Set(["ScrollBar.Vertical", "ScrollBar.Horizontal"]);
@@ -1150,6 +1186,90 @@ test("根に共通の属性は、描画のどの枝でも一度だけ届く", ()
       ["TimelineBar.Primary Plane.Opacity 枝2 2か所"],
     ],
   );
+});
+test("積み上げの溝は、系列の合計の位置から残りだけに描く", () => {
+  // 縦は上端から描くため、溝の長さから引く割合が、系列の合計の位置にあたる。
+  for (const [orientation, edge] of [
+    ["horizontal", /[;"]left:([^;"]+)/],
+    ["vertical", /[;"]block-size:calc\(100% - 0px - ([^;")]+)\)/],
+  ] as const) {
+    const [out] = quiet(() =>
+        html(
+          h(D.BarChart, {
+            variant: "Stacked",
+            orientation,
+            label: "l",
+            track: true,
+            series: [
+              { id: "a", label: "a", color: "red" },
+              { id: "b", label: "b", color: "blue" },
+            ],
+            data: [
+              { id: "x", label: "x", values: { a: 1, b: 1 } },
+              { id: "y", label: "y", values: { a: 3, b: 1 } },
+            ],
+          }),
+        ),
+      ),
+      rest = [...out.matchAll(/<[^>]*bar-chart-rest[^>]*>/g)].map(
+        ([x]) => x.match(edge)?.[1],
+      );
+    // 合計は2と4、目盛りの上限は切り上げた5。
+    assert.deepEqual(rest, ["40%", "80%"]);
+  }
+});
+test("棒の凡例は、0件・絞り込み・並べ替えでも、同じ系列の棒と同じ色・同じ順になる", () => {
+  const all = ["a", "b", "c", "d"],
+    draw = (ids: readonly string[], values: Record<string, number>) => {
+      const [out] = quiet(() =>
+        html(
+          h(D.BarChart, {
+            variant: "PercentStacked",
+            orientation: "horizontal",
+            label: "l",
+            domain: all,
+            series: ids.map((id) => ({ id, label: id })),
+            data: [{ id: "x", label: "x", values }],
+            legend: ({ colors }) =>
+              colors.map((c) =>
+                h(D.LegendItem, {
+                  variant: "Square",
+                  key: c.id,
+                  label: c.label,
+                  value: values[c.id],
+                  color: c.color,
+                  onSelect: () => {},
+                }),
+              ),
+          }),
+        ),
+      );
+      return {
+        bars: [...out.matchAll(/<[^>]*bar-chart-paint[^>]*>/g)].map(
+          ([x]) => /[;"]background:([^;"]+)/.exec(x)?.[1],
+        ),
+        marks: [...out.matchAll(/<[^>]*legend-item-marker[^>]*>/g)].map(
+          ([x]) => /[;"]color:([^;"]+)/.exec(x)?.[1],
+        ),
+      };
+    },
+    values = { a: 3, b: 0, c: 2, d: 1 },
+    first = draw(all, values);
+  assert.equal(new Set(first.marks).size, 4);
+  assert.deepEqual(first.bars, first.marks);
+  const color = (id: string) => first.marks[all.indexOf(id)];
+  for (const [ids, next] of [
+    // 0件が入れ替わる。
+    [all, { a: 0, b: 4, c: 2, d: 1 }],
+    // 並べ替える。
+    [["d", "b", "a", "c"], values],
+    // 絞り込む。
+    [["c", "a"], values],
+  ] as const) {
+    const { bars, marks } = draw(ids, next);
+    assert.deepEqual(marks, ids.map(color));
+    assert.deepEqual(bars, marks);
+  }
 });
 test("範囲外の期間・期限・節目では、親と子の透明度がそれぞれの要素に一度ずつ当たる", () => {
   const appearance = {

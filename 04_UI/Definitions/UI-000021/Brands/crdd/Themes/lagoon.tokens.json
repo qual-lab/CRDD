@@ -59,44 +59,6 @@
                 }
               ]
             }
-          },
-          "RunState": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.13725490196078433,
-                      0.45098039215686275,
-                      0.21176470588235294
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
-          },
-          "WaitState": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": {
-                    "colorSpace": "srgb",
-                    "components": [
-                      0.5764705882352941,
-                      0.3137254901960784,
-                      0
-                    ],
-                    "alpha": 1
-                  }
-                }
-              ]
-            }
           }
         }
       },
@@ -205,7 +167,7 @@
                     "kind": "solid",
                     "color": {
                       "mix": [
-                        "{Semantic.Base.Structural.Muted.Color}",
+                        "{Semantic.Base.Structural.Secondary.Color}",
                         74,
                         {
                           "colorSpace": "srgb",
@@ -274,7 +236,7 @@
                     "kind": "solid",
                     "color": {
                       "mix": [
-                        "{Semantic.Base.Structural.Muted.Color}",
+                        "{Semantic.Base.Structural.Secondary.Color}",
                         74,
                         {
                           "colorSpace": "srgb",

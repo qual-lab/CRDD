@@ -18,7 +18,8 @@
 <p>List Item の Primary に、履歴のつながりを示す縦の線と節の印を加えて一行を表す。分岐・合流の図は持たない。</p>
 <h3 id="K001">K001 使い方と使い分け</h3>
 <p>コミット履歴の行に使う。</p>
-<div class="recordTable"><table><thead><tr><th>位置</th><th>置くもの</th></tr></thead><tbody><tr><td>先頭（Leading、Stretch）</td><td>1px の縦の線と、上下の中央の節の印</td></tr><tr><td>表題</td><td>件名</td></tr><tr><td>補足</td><td>作成者と日時</td></tr><tr><td>末尾</td><td>ID</td></tr></tbody></table></div></section>
+<div class="recordTable"><table><thead><tr><th>位置</th><th>Primary（二段）</th><th>Compact（一段）</th></tr></thead><tbody><tr><td>先頭（Leading、Stretch）</td><td>1px の縦の線と、上下の中央の節の印</td><td>同じ</td></tr><tr><td>本文</td><td>上に件名、下に作成者と日時</td><td>件名</td></tr><tr><td>末尾</td><td>ID</td><td>作成者、日時、ID。作成者と日時の幅を決め、行どうしで位置をそろえる</td></tr></tbody></table></div>
+<ul><li>どちらを使うかは、置く側が一覧の実際の幅から決め、一つの一覧の中では混ぜない。</li><li>一段では、件名・作成者・日時の全体をツールチップで示す。</li></ul></section>
 <section><h2>設計根拠</h2>
 <p>List Item を使う製品固有の部品（Custom）として、業務の意味の表現を汎用部品と分けて独立に変更・検証するため登録する。</p></section>
 <section><h2>適用条件・保証</h2>

@@ -10,7 +10,7 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
@@ -26,7 +26,7 @@ const leave=(loss:Value):Placed=>confirm(str('Workbench.Shared.Leave'),loss,choo
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -88,14 +88,14 @@ export default {
  },
  composition:{group:[
   frame('Form',{...stack,Gap:'L6'},[
-   muted('Note',str('Workbench.AddSubmodule.Note')),
+   secondary('Note',str('Workbench.AddSubmodule.Note')),
    unsettled(),
    when(present('told'),{...paragraph('Told',bind('told')),props:{role:'Status'}}),
    input('NewName',str('Workbench.AddSubmodule.Name'),'name'),
    input('NewPath',str('Workbench.AddSubmodule.Path'),'path',{placeholder:'packages/design-tokens'}),
    input('NewUrl',str('Workbench.AddSubmodule.Url'),'url',{placeholder:'https://git.example.com/team/design-tokens.git'}),
    input('NewBranch',str('Workbench.AddSubmodule.Branch'),'branch',{},false),
-   muted('TaskNote',str('Workbench.AddSubmodule.TaskNote')),
+   secondary('TaskNote',str('Workbench.AddSubmodule.TaskNote')),
    when(not('model.edit'),paragraph('Denied',str('Workbench.Shared.ReadOnly'))),
    failure,
    frame('Acts',{...row,Justify:'End'},[button('Cancel',str('Standard.Action.Cancel'),event('requestClose')),button('Save',str('Workbench.AddSubmodule.Save'),event('save'),{disabled:any('unsure',not('model.edit'))},'Primary')])

@@ -8,6 +8,7 @@ const operable=any('choosable',present('onSelect'))
 const named=(part:string,at:string)=>({part,...(at?{id:part+at}:{})})
 const line=(part:string,at:string,format:string,value:string,when:Test)=>
  ({...named(part,at),of:'Text.'+format,when,props:{lines:'Anywhere'},appearance:choose(equals('lineSpacing','Tight'),{Text:{LineHeight:style('Content.LineHeight')}}),children:[{value:bind(value)}]}) as const
+const divider=(at:string)=>({...named('Divider',at),of:'@Region',when:bind('divided'),props:{decorative:true},appearance:{Position:'Absolute',Left:0,Right:0,Bottom:0,Height:style('Divider.Height')}}) as const
 const inside=(at:string)=>[
  {...named('Indent',at),of:'@Region',props:{decorative:true},appearance:{WidthMode:'Fixed',Width:'Indent'}},
  {...named('Room',at),of:'@Region',when:not(equals('variant','Compact')),props:{decorative:true},appearance:{WidthMode:'Fixed',Width:style('Indicator.Width')}},
@@ -39,6 +40,7 @@ export default {
   tabStop:{type:'boolean?',note:'Tab で入れるか。並びの中の一つだけに入れるときに使う'},
   label:'text?',
   lineSpacing:{type:'text?',of:['Standard','Tight']},
+  divided:{type:'boolean?',note:'行の下端に、次の行との控えめな区切り線を引く。行の高さは変えない。詰めた行が続き、読む行を追いにくい一覧で使う'},
   children:'slot?',
   title:'slot?',
   overline:'slot?',
@@ -57,38 +59,42 @@ export default {
   Primary:{select:{},tokens:[
    attr('Title.Text','FontWeight','Base.Typography.Medium.FontWeight')
   ]},
-  Compact:{},
+  // Compact：文字の行を一段で並べる、密な一覧。
+  Compact:{tokens:[
+   attr("Container","PaddingInline","Base.Interactive.Item.PaddingInline"),
+   attr("Container","PaddingBlock","Base.Structural.Cell.PaddingBlock")
+  ]},
   Detailed:{tokens:[
    // Detailed：上の補足・表題・下の補足を間隔を空けて読む。
    attr("Container","PaddingBlock","Value.7px"),
    attr("Container","PaddingInline","Value.6px"),
    attr("Content","RowGap","Value.3px"),
-   attr("OverlineText","Fill",solid("Base.Structural.Muted.Color")),
    attr('Title.Text','FontWeight','Base.Typography.Semibold.FontWeight')
   ]},
   'Primary, Compact, Detailed, Base':{tokens:[
    attr("Container","MinHeight","Base.Interactive.Row.MinHeight"),
    attr("Container","Gap","Base.Interactive.Control.Gap"),
-   attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ActionHover.Color"),"Pressed":"@Hover","Disabled":"@Default","Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":solid("Base.Interactive.SelectedHover.Color"),"SelectedPressed":"@SelectedHover","SelectedDisabled":"@Selected"}),
+   attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ItemHover.Color"),"Pressed":"@Hover","Disabled":"@Default","Selected":solid("Base.Interactive.Selected.Color"),"SelectedHover":solid("Base.Interactive.SelectedHover.Color"),"SelectedPressed":"@SelectedHover","SelectedDisabled":"@Selected"}),
    attr("Text","Fill",solid("Base.Structural.Foreground.Color")),
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color")),
    attr("FocusRing","Width","Base.Interactive.Focus.Width"),
-   attr("Chevron","Fill",solid("Base.Structural.Muted.Color"),{graphic:true})
-  ]},
-  'Primary, Compact, Base':{tokens:[
-   attr("Container","PaddingInline","Base.Interactive.Item.PaddingInline"),
-   attr("Container","PaddingBlock","Base.Interactive.Item.PaddingBlock")
-  ]},
-  'Primary, Detailed, Base':{tokens:[
-   // 選択の印。Compact は背景だけで示し、印を持たない。
+   // 先頭の図柄は、表題を説明する補足。右端の図柄は、行そのものが押せることを繰り返すだけの印。
+   attr("Leading","Fill",solid("Base.Structural.Secondary.Color"),{graphic:true}),
+   attr("Chevron","Fill",solid("Base.Structural.Subtle.Color"),{graphic:true}),
+   attr("Divider","Height","Base.Structural.Divider.Width"),
+   attr("Divider","Fill",solid("Base.Structural.Divider.Color"),{role:"Surface"}),
+   // 選択の印。面の色は薄くし、印と合わせて示す。
    attr("Indicator","Width","Base.Interactive.Marker.Width"),
    attr("Indicator","Fill",solid("Base.Interactive.Indicator.Color"),{role:"Surface"})
   ]},
-  'Primary, Detailed':{tokens:[
-   // 補足は弱い文字色。
-   attr("SupportingText","Fill",solid("Base.Structural.Muted.Color"))
+  'Primary, Base':{tokens:[
+   attr("Container","PaddingInline","Base.Interactive.Item.PaddingInline"),
+   attr("Container","PaddingBlock","Base.Interactive.Item.PaddingBlock")
   ]},
   'Primary, Compact, Detailed':{extends:{from:'Base',parts:['Container','@Frame.Base'],reason:'枠の属性は Base と同じ'},tokens:[
+   // 上と下の補足は、表題を説明する文字。参照用の ID など付随する情報は、置く側が Text の tone で弱める。
+   attr("OverlineText","Fill",solid("Base.Structural.Secondary.Color")),
+   attr("SupportingText","Fill",solid("Base.Structural.Secondary.Color")),
    // 行間の Tight（公開入力 lineSpacing）。表題・補足の行の高さを詰める。Standard は Text の標準の行間のまま。
    attr("Content","LineHeight","Value.1.45")
   ]}
@@ -97,10 +103,10 @@ export default {
  composition:{group:[
   {part:'Container',id:'Choice',of:'@Region',root:true,when:operable,props:{role:'Button',label:bind('label'),pressed:bind('chosen'),disabled:bind('disabled'),tabStop:bind('tabStop'),onPress:event('onSelect')},appearance:row,children:[
    // 選択の印は、行の始まりの辺に沿って上から下まで引く。
-   {part:'Indicator',of:'@Region',when:all('chosen',not(equals('variant','Compact'))),props:{decorative:true},appearance:{Position:'Absolute',Left:0,Top:0,Bottom:0,Width:style('Indicator.Width')}},
-   ...inside('')
+   {part:'Indicator',of:'@Region',when:bind('chosen'),props:{decorative:true},appearance:{Position:'Absolute',Left:0,Top:0,Bottom:0,Width:style('Indicator.Width')}},
+   divider(''),...inside('')
   ]},
-  {part:'Container',of:'@Region',root:true,when:not(operable),props:{role:'Group',label:bind('label'),disabled:bind('disabled')},appearance:row,children:inside('Plain')}
+  {part:'Container',of:'@Region',root:true,when:not(operable),props:{role:'Group',label:bind('label'),disabled:bind('disabled')},appearance:row,children:[divider('Plain'),...inside('Plain')]}
  ]},
  // 先頭・本文（上の補足・表題・下の補足）・末尾・右端の図柄の順に並べる。
  layout:[{part:'Leading',optional:true},{part:'Overline',variant:'Detailed',optional:true},{part:'Title',variant:['Primary','Compact','Detailed']},{part:'SupportingText',variant:['Primary','Detailed'],optional:true},{part:'Content',variant:'Base'},{part:'Trailing',optional:true},{part:'Chevron',optional:true}]

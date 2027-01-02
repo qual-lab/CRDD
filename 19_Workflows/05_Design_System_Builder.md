@@ -2,7 +2,7 @@
 
 状態: 現行の操作手順
 担当責任者: Qual-Lab
-最終更新日: 2026-12-31
+最終更新日: 2027-01-02
 
 部品・ブランド・画面の定義（`04_UI/Definitions/`）から、値・描画・閲覧画面を`04_UI/Design_System/`へ生成する手順を示す。
 定義の書き方と責務の範囲は[設計書](../06_Architecture/Details/design-system-builder/01_Architecture.md)を正本とする。
@@ -103,6 +103,70 @@ IDを渡すと、公開入力・構成・使う部品・使われる先と、画
 node template/tools/crdd-design-system-builder.ts describe --ui UI-000021 UDC-000006
 ```
 
+`describe`は、いまの構造、解決後の値、継承と参照の経路、ブランド・テーマ・条件による差、影響先を確かめる道具である。
+定義言語でできること、値の書き方、適用例は答えない。
+それらは、次の節の場所で確かめる。
+
+<a id="find-existing-means"></a>
+
+## 既存の表現手段を探す
+
+新しい部品や独自の実装を作る前、機能が足りないと判断する前に、知りたいことに合う場所だけを読む。
+いつ探し、何を選ぶかは、UI工程の規則に従う。
+CRDDを取り込んだリポジトリでは、`40_Develop/`・`06_Architecture/`・`template/tools/`の前に`00_CRDD/`を付ける。
+共通の部品と値が`00_CRDD/04_UI/Definitions/`にある場合は、そちらも探す。
+
+| 知りたいこと | 見る場所 |
+|---|---|
+| 使える部品・Variant・ブランド・テーマの名前 | `describe --ui <UI-ID>`（部品もIDも付けない） |
+| 部品の目的、責務、使い分け、保証 | `04_UI/Definitions/<ID>/component_definition.md` |
+| Variant、属性、構成の実際の書き方 | 同じフォルダーの`definition.ts` |
+| 適用例、状態、組み合わせ | 同じフォルダーの`Samples/sample.json`と、閲覧画面 |
+| 既にある共通の値と、テーマごとの色 | 共通のUIの`Tokens/semantic-base.tokens.json`と`Brands/<ブランド>/Themes/`、製品のUIの`Tokens/`と`Brands/`（ある場合）。重なる順は設計書の[値の優先順位](../06_Architecture/Details/design-system-builder/01_Architecture.md#値の優先順位) |
+| 属性の意味、選べる値、利用側が`appearance`で渡せる値の形（0・なし・単位） | `40_Develop/design-system-builder/src/contracts/style-properties.ts`の属性の一覧と`inputRules` |
+| 定義の`styles`に書ける値（直接の値、参照、式）。置いた部品の初期値も同じ | 同じファイルの`literal`・`declared`と、設計書の[初期値と配置で決める値](../06_Architecture/Details/design-system-builder/01_Architecture.md#初期値と配置で決める値) |
+| 値の型ごとの書き方 | 同じフォルダーの`token-types.ts` |
+| 色の参照と式 | 同じフォルダーの`color.ts` |
+| 属性の継承、初期値、公開の範囲 | 同じフォルダーの`attributes.ts`と、設計書の[初期値と配置で決める値](../06_Architecture/Details/design-system-builder/01_Architecture.md#初期値と配置で決める値) |
+| 利用側が渡す`appearance`の検証と、状態別の値の選び方 | 同じフォルダーの`evaluate.ts` |
+| 入力の型の書き方、ほかの部品の型の参照 | 同じフォルダーの`shape.ts` |
+| 最小の描画要素の役割、公開入力、通知 | 同じフォルダーの`built-in.ts` |
+| 配置、差し込み、条件、繰り返し | 同じフォルダーの`composition.ts`と、設計書の[構成](../06_Architecture/Details/design-system-builder/01_Architecture.md#構成) |
+| 値・見た目・配置・処理・通知の書き分け | 同じフォルダーの`authoring.ts`と、設計書の[5つの概念](../06_Architecture/Details/design-system-builder/01_Architecture.md#5つの概念) |
+| 契約だけで決まらない描き方 | `40_Develop/design-system-builder/src/renderers/web/` |
+
+属性や機能の名前が分かったら、実際に使っている定義を探す。
+次は、`WidthBasis`を使う定義を探す例である。
+
+```powershell
+git grep -n "WidthBasis" -- "04_UI/Definitions/*/definition.ts"
+```
+
+CRDDをサブモジュールで取り込んだ場合、上の命令はその中を探さない。
+共通の部品の定義は、次で探す。
+
+```powershell
+git -C 00_CRDD grep -n "WidthBasis" -- "04_UI/Definitions/*/definition.ts"
+```
+
+生成が止まったときや、指定が効かないときは、次の順で確かめる。
+
+1. 示された所有者と場所で、名前、書く場所、値の形を契約と照らす。
+2. `describe`に部品のVariantを渡し、`attributes`で、利用側へ公開しているかを見る。
+   `uses`の`assigned`にある経路は、部品がその場で決めるため、利用側から直には変えられない。
+   その場合は、`definition.ts`で何から決めているかを見て、元の公開入力か、別の公開属性で変えられないかを確かめる。
+3. 同じ属性を使う定義と見本を見る。
+4. それでも決まらなければ、`.crdd-tmp/tmp/`の下に作業用のフォルダーを作り、最小の定義で生成して確かめる。
+   その中の`04_UI/Definitions/`に、共通のUIと、それに所属する部品をまとめて写す。
+   共通のUIの見本と案内も部品を使うため、一部だけを写すと止まる。
+   製品固有の部品を確かめるときは、共通のUIを継承する最小の製品のUIと、その部品、それが使う製品固有の部品を足す。
+   必要なファイルは、設計書の[定義側の契約](../06_Architecture/Details/design-system-builder/01_Architecture.md#定義側の契約最小の構成)に示す。
+   `build --root <作業用のフォルダー>`で生成し、確かめた後にフォルダーを消す。
+   所属先、継承元、使う部品、リンク先がないという誤りは、まず写し漏れを疑う。
+
+`describe`の「部品・Variant がない」は、その名前がないことだけを示す。
+機能がないことの根拠にしない。
+
 ## 利用関係を確かめる
 
 使う部品と使われる先は、定義から毎回作る。
@@ -148,7 +212,7 @@ npm --prefix 40_Develop/design-system-builder run flow -- UI-000021
 
 部品と画面を足して確かめるまでの順は次のとおり。
 
-1. 影響先を`describe`で確かめ、同じ役割の部品がないことを確かめる。
+1. [既存の表現手段](#find-existing-means)を探し、影響先を`describe`で確かめる。
 2. 同じ種類のフォルダーを写し、IDと技術キーを付ける。
    写すファイルは、[定義側の契約](../06_Architecture/Details/design-system-builder/01_Architecture.md#定義側の契約最小の構成)が示すものだけである。
 3. 新しい文は、所有するUIの`Strings/strings.json`へ先に足す。

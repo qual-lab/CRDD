@@ -23,7 +23,7 @@ export default {
    // 先頭の印・図柄、本文、補足、末尾の印の間隔。
    attr("Container","Gap","Base.Interactive.Control.Gap"),
    // 補足。
-   attr('Supplement','Fill',solid('Base.Structural.Muted.Color')),
+   attr('Supplement','Fill',solid('Base.Structural.Secondary.Color')),
    attr('Supplement','FontSize','Base.Typography.XXSmall.FontSize'),
    attr("FocusRing","Width","Base.Interactive.Focus.Width"),
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color"))
@@ -33,7 +33,9 @@ export default {
    select:{},
    tokens:[
    attr("Background","Fill",{Default:"Value.None",Hover:solid("Base.Interactive.ItemHover.Color"),Pressed:"@Hover",Disabled:"@Default",Selected:solid("Base.Interactive.Selected.Color"),SelectedHover:"@Selected",SelectedPressed:"@Selected",SelectedDisabled:"@Selected"}),
-   attr("Text","Fill",{Default:solid("Base.Structural.Foreground.Color"),Selected:solid("Base.Structural.Strong.Color")}),
+   attr("Text","Fill",solid("Base.Structural.Foreground.Color")),
+   // 先頭の図柄は、項目の名前を説明する補足。
+   attr("Icon","Fill",solid("Base.Structural.Secondary.Color"),{graphic:true}),
    attr("Text","FontSize","Base.Typography.Control.FontSize")
   ]
   },

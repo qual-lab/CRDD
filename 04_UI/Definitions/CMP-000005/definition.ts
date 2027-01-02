@@ -55,7 +55,8 @@ export default {
    attr("Plane","Material","Base.Interactive.Control.Material"),
    attr("Background","Fill",{"Default":"Value.None","Hover":solid("Base.Interactive.ActionHover.Color"),"Pressed":"@Hover","Disabled":"@Default"}),
    attr("Border","Fill",solid("Base.Structural.Outline.Color")),
-   attr("Text","Fill",solid("Base.Structural.Foreground.Color"))
+   // 反転した面に置くときに、面を敷く Hover だけ元の文字色へ戻せるよう、状態で分ける。
+   attr("Text","Fill",{"Default":solid("Base.Structural.Foreground.Color"),"Hover":"@Default","Pressed":"@Hover","Disabled":"@Default"})
   ]
   },
   Danger:{

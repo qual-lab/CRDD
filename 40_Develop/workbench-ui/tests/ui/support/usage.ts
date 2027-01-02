@@ -63,5 +63,5 @@ export const uiParts = list(
   ),
   /** SCR-000021 が直接置く部品。 */
   screenParts = list(
-    "AccordionItem Button ChangedFileItem CommitHistoryItem Container Count Dialog DiffViewer ExpansionControl FilterBar Frame Icon IconButton Identifier List ListItem MainContent MultiSelectionControl Select SplitView StateView Tabs Text TextArea TextField",
+    "AccordionItem Button ChangedFileItem CommitHistoryItem Container Count Dialog DiffViewer ExpansionControl FilterBar Frame Icon IconButton Identifier List ListItem MainContent MultiSelectionControl Select SplitSwitcher SplitView StateView Tabs Text TextArea TextField",
   );

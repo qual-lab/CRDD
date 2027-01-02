@@ -25,11 +25,12 @@
 | Variant | 内容 |
 |---|---|
 | Primary | 表題と任意の補足 |
-| Compact | 密な1行 |
+| Compact | 密な1行。上下の余白を詰め、表題は通常の太さで示す |
 | Detailed | 上の補足・表題・下の補足 |
 | Base | 内部の並びを自由に置く |
 
 - 表題と補足の行間は公開入力（lineSpacing）の Standard（既定）と Tight で選び、利用側は中の要素を指定しない。
+- 詰めた行が続き、読む行を追いにくい一覧では、行の下端に控えめな区切り線（divided）を引ける。行の高さは変わらない。
 - 押せる行の中に別の操作を置かない。
 
 ## 設計根拠
@@ -52,6 +53,8 @@
 個別採用と本体移植は未決。
 
 ## 履歴
+
+行の区切り線（divided）を加え、Compact の上下の余白を詰めた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/split-and-density.md)）。
 
 第3版（候補）　責務を再配置し、表題と補足の行間を公開入力（lineSpacing）で選べるようにし、押せる行の中の Identifier がコピーの操作を出さないようにした。
 各 Variant が自身の Token で描くようにし、共通の値は Base が持つ向き（Base → Primary・Compact・Detailed）にした。最小の高さは Compact にも明示した（従来は Primary の値が届いていた）。

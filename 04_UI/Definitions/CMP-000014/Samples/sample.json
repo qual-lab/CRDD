@@ -5,7 +5,7 @@
   "viewpoint": "Variant ごとに未選択・選択中と Hover・押下・無効を比べ、文字の色と太さが変わらないことを確かめます。",
   "format": "states"
  },
- "properties": {"shape": "Primary", "at": 0},
+ "properties": {"shape": "Primary", "at": 0, "divided": false},
  "composition": {
   "part": "Area",
   "of": "Frame.Primary",
@@ -31,6 +31,7 @@
          "title": "展示企画書",
          "supporting": "企画 / 第2版",
          "chevron": true,
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
          "onSelect": {"$": "event", "path": "pick", "args": [0]}
         },
@@ -43,6 +44,7 @@
          "title": "予算見積書",
          "supporting": "経理 / 第1版",
          "chevron": true,
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
          "onSelect": {"$": "event", "path": "pick", "args": [1]}
         },
@@ -55,6 +57,7 @@
          "title": "搬入計画",
          "supporting": "会場 / 第3版",
          "chevron": true,
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 2},
          "onSelect": {"$": "event", "path": "pick", "args": [2]}
         },
@@ -70,6 +73,7 @@
         "of": "ListItem.Compact",
         "props": {
          "title": "展示企画書",
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
          "onSelect": {"$": "event", "path": "pick", "args": [0]}
         }
@@ -79,6 +83,7 @@
         "of": "ListItem.Compact",
         "props": {
          "title": "予算見積書",
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
          "onSelect": {"$": "event", "path": "pick", "args": [1]}
         }
@@ -88,6 +93,7 @@
         "of": "ListItem.Compact",
         "props": {
          "title": "搬入計画",
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 2},
          "onSelect": {"$": "event", "path": "pick", "args": [2]}
         }
@@ -103,6 +109,7 @@
         "props": {
          "title": "展示企画書",
          "supporting": "企画 / 第2版",
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
          "onSelect": {"$": "event", "path": "pick", "args": [0]}
         },
@@ -119,6 +126,7 @@
         "props": {
          "title": "予算見積書",
          "supporting": "経理 / 第1版",
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
          "onSelect": {"$": "event", "path": "pick", "args": [1]}
         },
@@ -135,6 +143,7 @@
         "props": {
          "title": "搬入計画",
          "supporting": "会場 / 第3版",
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 2},
          "onSelect": {"$": "event", "path": "pick", "args": [2]}
         },
@@ -154,6 +163,7 @@
         "part": "Base0",
         "of": "ListItem.Base",
         "props": {
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 0},
          "onSelect": {"$": "event", "path": "pick", "args": [0]}
         },
@@ -185,6 +195,7 @@
         "part": "Base1",
         "of": "ListItem.Base",
         "props": {
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 1},
          "onSelect": {"$": "event", "path": "pick", "args": [1]}
         },
@@ -216,6 +227,7 @@
         "part": "Base2",
         "of": "ListItem.Base",
         "props": {
+         "divided": {"$": "bind", "path": "divided"},
          "selected": {"$": "equals", "of": {"$": "bind", "path": "at"}, "to": 2},
          "onSelect": {"$": "event", "path": "pick", "args": [2]}
         },
@@ -257,7 +269,8 @@
    "Compact": {"shape": "Compact", "at": 0},
    "Detailed": {"shape": "Detailed", "at": 0},
    "Base": {"shape": "Base", "at": 0}
-  }
+  },
+  "区切り線": {"引かない": {"divided": false}, "引く": {"divided": true}}
  },
  "card": {
   "properties": {"at": 0},

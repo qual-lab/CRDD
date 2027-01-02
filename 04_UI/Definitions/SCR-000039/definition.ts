@@ -9,12 +9,12 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const strong=(id:string,value:Value):Placed=>text(id,'BodyLarge',value,{role:'Strong',weight:'Bold'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
@@ -27,7 +27,7 @@ const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:rea
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -40,7 +40,7 @@ const side=(id:'From'|'To',label:Str,of:'from'|'to',note:Str):Placed=>({part:id,
  strong(id+'Title',label),
  field(id+'Space',str('Workbench.Entity.Workspace'),'Select.Primary',{value:bind('way.'+of),options:bind('options'),onChange:event('choose',of,raised()),disabled:present('pending')}),
  {...pairs(id+'Pairs',pair(id+'Branch',str('Workbench.WorkspaceManagement.Branch'),bind(of+'Space.branch')),pair(id+'Head',str('Workbench.WorkspaceManagement.Head'),bind(of+'Space.head')),pair(id+'Changes',str('Workbench.WorkspaceManagement.Changes'),str('Workbench.WorkspaceManagement.Count',{count:bind(of+'Space.changes')}))),when:present(of+'Space')},
- when(not(equals(of+'Space.changes',0)),muted(id+'Note',note))
+ when(not(equals(of+'Space.changes',0)),secondary(id+'Note',note))
 ])]})
 const settled=present('settled'),closed:Value=event('close')
 export default {
@@ -128,16 +128,16 @@ export default {
    when(bind('same'),text('SameSpace','BodyMedium',str('Workbench.MergeWorkspaces.Same'),{role:'Alert'})),
    frame('CheckActs',row,[button('Check',str('Workbench.MergeWorkspaces.Check'),event('check'),{disabled:any('same',present('pending'))}),button('Renew',str('Workbench.MergeWorkspaces.Renew'),event('renew'))]),
    {...frame('Compared',{...stack},[
-    muted('ComparedNote',str('Workbench.MergeWorkspaces.Compared',{commits:bind('taken.length'),files:bind('comparison.files')})),
+    secondary('ComparedNote',str('Workbench.MergeWorkspaces.Compared',{commits:bind('taken.length'),files:bind('comparison.files')})),
     listOf('Taken',str('Workbench.MergeWorkspaces.Taken'),'taken',str('Workbench.MergeWorkspaces.Nothing'),{title:bind('x.title'),supporting:bind('x.id')})
    ],{role:'Status'}),when:present('comparison')}
   ],when:not(settled)},
   {...frame('Settled',{...stack,Gap:'L4'},[
    badge('SettledState',choose('settled.conflicted',str('Workbench.MergeWorkspaces.Conflicted'),str('Workbench.MergeWorkspaces.Merged')),choose('settled.conflicted','Warning','Success')),
    paragraph('SettledText',bind('settled.text')),
-   when(bind('settled.conflicted'),muted('SettledNote',str('Workbench.MergeWorkspaces.Conflicted.Note')))
+   when(bind('settled.conflicted'),secondary('SettledNote',str('Workbench.MergeWorkspaces.Conflicted.Note')))
   ],{role:'Status'}),when:settled},
-  when(all(not(settled),present('barrier')),muted('Barrier',bind('barrier'))),
+  when(all(not(settled),present('barrier')),secondary('Barrier',bind('barrier'))),
   when(present('failure'),text('Failure','BodyMedium',bind('failure'),{role:'Alert'})),
   frame('Acts',{...row,Justify:'End'},[
    button('Close',str('Standard.Action.Close'),closed),

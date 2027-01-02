@@ -21,7 +21,7 @@ export default {
  },
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr("Meta","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Meta","Fill",solid("Base.Structural.Secondary.Color")),
    // 未選択の後続の枠。Card の強調の枠（Emphasis）へ渡す。選択中は Card の選択の表示を優先する。
    attr('Meta','FontSize','Base.Typography.XXSmall.FontSize'),
    attr('Meta','LineHeight','Base.Typography.XXSmall.LineHeight'),
@@ -31,7 +31,7 @@ export default {
    attr('Card.Content.Container','PaddingBlock','Value.7px'),
    attr('Card.Content.Container','Gap','Value.3px'),
    attr('Card.Emphasis','Fill',solid("Opacity(Base.Interactive.Indicator.Color,65%)")),
-   attr('Name','Fill',solid("Base.Structural.Strong.Color")),
+   attr('Name','Fill',solid("Base.Structural.Foreground.Color")),
    attr('Label.Text','FontWeight','Base.Typography.Medium.FontWeight')
   ]}
  },

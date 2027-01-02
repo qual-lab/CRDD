@@ -320,17 +320,24 @@ export function resolveTokens(input: Open): Dict {
       );
     stack.add(key);
     // 参照と内側の値を解いてから、型の検査を通す。
-    const token = {
-        $type: t.$type,
-        $value: solve(t.$type, t.$value, ({ id, type, at }) => {
-          const to = get(id);
-          if (to.$type !== type)
-            throw Error(
-              `参照型不整合 ${key}（${type}）${at && ` の${at}`} → ${id}（${to.$type}）`,
-            );
-          return to.$value;
-        }),
-      } as Token,
+    const solved = () => {
+        try {
+          return solve(t.$type, t.$value, ({ id, type, at }) => {
+            const to = get(id);
+            if (to.$type !== type)
+              throw Error(
+                `参照型不整合 ${key}（${type}）${at && ` の${at}`} → ${id}（${to.$type}）`,
+              );
+            return to.$value;
+          });
+        } catch (e) {
+          // 式の計算は、どの値の式かを知らない。
+          if (e instanceof Error && e.message.startsWith("against の on"))
+            throw Error(`色の指定が不正 ${key}：${e.message}`);
+          throw e;
+        }
+      },
+      token = { $type: t.$type, $value: solved() } as Token,
       why = unlike(token.$type, token.$value);
     if (why) throw Error(`${why} ${key}`);
     stack.delete(key);

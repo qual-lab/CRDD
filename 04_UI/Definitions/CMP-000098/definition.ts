@@ -9,7 +9,7 @@ export default {
  },
  styles:{
   Primary:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr("Text","Fill",solid("Base.Structural.Muted.Color"))
+   attr("Text","Fill",solid("Base.Structural.Secondary.Color"))
   ]}
  },
  // 件数が変わったことは、操作を妨げずに読み上げる。

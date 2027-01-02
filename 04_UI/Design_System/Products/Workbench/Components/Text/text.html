@@ -20,7 +20,7 @@
 <p>用途は、対象名・画面タイトル・主題・節・小見出し・本文・説明・一覧・ラベル・補足・件数・指標・コード・識別子の14種から選ぶ。</p>
 <ul><li>見出し階層は文書側で選び、見た目だけで階層を決めない。</li><li>件数と比率を区別し、強調しても読み順を保つ。</li><li>対象名は短い行高、主指標は広い行高を使う。</li><li>画面名は用途ごとの大きさを残し、狭い幅では幅条件で切り替える。</li><li>入力欄は要素のまま書式を指定し、ブラウザ固有の行高を保つ。</li></ul></section>
 <section><h2>設計根拠</h2>
-<ul><li>視覚階層は、書体・サイズ・標準の太さ・標準行高を Base から受ける。</li><li>太さの指定は部位 Weight、意味の色は部位 Tone の値を選ぶ。</li></ul></section>
+<ul><li>視覚階層は、書体・サイズ・標準の太さ・標準行高を Base から受ける。</li><li>太さの指定は部位 Weight、意味の色は部位 Tone の値を選ぶ。太さと色は別々に決める。</li><li>色の段の選び方は共通設計原則（<code class="source">04_UI/Definitions/UI-000024/Guidelines/usage.html#text-colors</code>）に従う。</li></ul></section>
 <section><h2>適用条件・保証</h2>
 <ul><li>文字色・意味・選択・利用箇所固有の行高は親が持つ。</li><li>コピーと分断防止は識別子側、空白保持と折り返しはコードの親側が持つ。</li><li>選択できる組版（<code>formats.ts</code>）以外の数値は渡せない。</li><li>実際の太さは端末の書体に依存する。</li></ul></section><p class="sample-caption">CMP-000034%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/Text ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000034/component_definition.md</code></p>
 </main></body></html>

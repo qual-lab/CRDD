@@ -25,9 +25,9 @@
 <h3 id="K003">K003 根拠と比較列への復帰</h3>
 <ul><li>表の値を選ぶと、右に根拠を示す。時点・基準・選んだ値は残る。</li><li>表へ戻る操作では、選んだ値へ焦点を戻す。</li><li>使用中の案件の記録は、そのまま開き、「戻る」で同じ比較へ戻る。</li><li>ほかの案件は、使用先を替えてから開く。この画面からは何も変えない。</li></ul></section>
 <section id="layout"><h2>配置</h2>
-<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に条件と表、右に根拠。最初は等分で、境界を動かせる</td></tr><tr><td>狭い幅</td><td>表と根拠を一段ずつ切り替える。表は横に送れる</td></tr></tbody></table></div></section>
+<div class="recordTable"><table><thead><tr><th>幅</th><th>配置</th></tr></thead><tbody><tr><td>広い幅</td><td>左に条件と表、右に根拠。最初は等分で、境界を動かせる。見出しの行の右端の <a href="../../Products/Workbench/Components/SplitSwitcher/split_switcher.html">Split Switcher</a> で、片方だけにもできる</td></tr><tr><td>狭い幅</td><td>表と根拠を一段ずつ切り替える。表は横に送れる</td></tr></tbody></table></div></section>
 <section id="guard"><h2>適用条件・保証</h2>
-<ul><li>離れて戻っても、時点・基準・比較集合・選んだ値と位置を保つ。</li><li>選んだ値が、時点や集合の変更で示せなくなったら、別の値へ勝手に替えない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
+<ul><li>操作の結果は左右の領域の上に示し、どちらの領域を隠していても見えるようにする。</li><li>離れて戻っても、時点・基準・比較集合・選んだ値と位置を保つ。</li><li>選んだ値が、時点や集合の変更で示せなくなったら、別の値へ勝手に替えない。</li><li>取得中・取得できない・権限なしを、0件や完了と区別する。</li></ul></section>
 <section id="validation"><h2>検証・未決事項</h2>
 <div class="recordTable"><table><thead><tr><th>未接続・未確認</th><th>範囲</th></tr></thead><tbody><tr><td>D案との差</td><td>D案に画面がないため、既存の画面と同じ部品と配置で候補を作った</td></tr><tr><td>見本の限界</td><td>Fjord と Gale は、比較の値だけを読める案件の例。使用先の候補には出ない。Beacon は、記録がまだない案件の例</td></tr><tr><td>未決</td><td>比べる指標（完了したタスクの割合・判断待ち・期限を過ぎた作業）と時点は、見本の値</td></tr><tr><td>未評価</td><td>読み上げ、実機</td></tr></tbody></table></div></section>
 <section><h2>履歴</h2>

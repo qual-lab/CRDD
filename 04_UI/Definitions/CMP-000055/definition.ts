@@ -195,9 +195,9 @@ export default {
    attr("Node","Width","Value.212px"),
    attr("Node","Height","Value.80px"),
    // Edge は項目の間の線。選択の経路は Highlighted。
-   attr("Edge","Fill",{"Default":solid("Base.Structural.Muted.Color"),"Highlighted":solid("Base.Accent.Default.Color")},{role:"Line"}),
+   attr("Edge","Fill",{"Default":solid("Base.Structural.Secondary.Color"),"Highlighted":solid("Base.Accent.Default.Color")},{role:"Line"}),
    attr("Edge","Width",{"Default":"Value.2px","Highlighted":"Value.3px"},{role:"Line"}),
-   attr("Arrow","Fill",{"Default":solid("Base.Structural.Muted.Color"),"Highlighted":solid("Base.Accent.Default.Color")},{role:"Surface"}),
+   attr("Arrow","Fill",{"Default":solid("Base.Structural.Secondary.Color"),"Highlighted":solid("Base.Accent.Default.Color")},{role:"Surface"}),
    attr("Container","Gap","Base.Spacing.L4.Size"),
    attr("Container","MaxHeight","Value.100%"),
    // 狭い置き場所では、中身の図がスクロールする。

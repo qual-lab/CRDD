@@ -68,6 +68,7 @@ function opened(more: Free = {}) {
       signOutFailure: undefined,
       risk: false,
       firstScope: "1",
+      startScope: "1",
       entering: false,
       settledIn: false,
       profileInside: false,
@@ -725,6 +726,44 @@ test("使用先が替わると、前の使用先で着いた対象と、重ね�
   // 同じ作業領域へ戻っても、使用先の番号は新しい。
   s.world.access = { ...work, scope: "3" };
   assert.deepEqual([s.get("arrived"), s.get("opened")], [undefined, undefined]);
+});
+test("別に開いた最初の表示は、指された画面と最初の使用先でだけ使い、使用先の番号が替わったら使わない", () => {
+  const s = opened({
+    current: "road",
+    workModel: {},
+    startPlace: { page: "road", view: "schedule" },
+  });
+  assert.equal(s.get("placeView"), "schedule");
+  s.world.current = "users";
+  assert.equal(s.get("placeView"), undefined);
+  s.world.current = "road";
+  s.world.access = { ...work, scope: "3" };
+  assert.equal(s.get("placeView"), undefined);
+});
+test("設定を別に開くときは、保存していない分類も、分類のない区分の選択も渡さない", async () => {
+  const { default: settings } = await import(
+      pathToFileURL(join(definitionsRoot, "SCR-000033/definition.ts")).href
+    ),
+    { methods: wired } = await wiredOf(settings),
+    given = (view: string, workId: string) => {
+      let sent: Free;
+      behave(
+        { getters: {}, methods: wired },
+        { view, workId, model: { ai: { config: { works: [{ id: "a" }] } } } },
+        {
+          detach: (x: Free) => {
+            sent = x;
+          },
+        },
+      ).detachView();
+      return sent;
+    };
+  assert.deepEqual(given("ai", "a"), [
+    { key: "state", value: "ai" },
+    { key: "item", value: "a" },
+  ]);
+  assert.deepEqual(given("ai", "draft"), [{ key: "state", value: "ai" }]);
+  assert.deepEqual(given("tools", "a"), [{ key: "state", value: "tools" }]);
 });
 test("変更への参照は、ファイルなら作業ツリー、コミットなら履歴から始め、別のコミットを指すたびに選び直す", () => {
   const begin = (link: Free) => {

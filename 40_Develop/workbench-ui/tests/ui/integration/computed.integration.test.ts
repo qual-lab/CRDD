@@ -243,12 +243,32 @@ test("ソース管理：行ごとの選択と行数、除外パターンの働�
     list = (active: string[], ...files: Free[]) => ({ files, active });
   // 隠れた行（files にない path）が選択中でも、見えている行の選択だけを示す。
   assert.deepEqual(c("changesRows", { changes: list(["b", "hidden"], a, b) }), [
-    { path: "a", kind: "Modified", selected: false },
-    { path: "b", kind: "Conflicted", selected: true },
+    {
+      path: "a",
+      kind: "Modified",
+      lines: { added: 2, removed: 1 },
+      selected: false,
+    },
+    {
+      path: "b",
+      kind: "Conflicted",
+      lines: { added: 0, removed: 1 },
+      selected: true,
+    },
   ]);
   assert.deepEqual(c("reviewRows", { review: list([], a, b) }), [
-    { path: "a", kind: "Modified", selected: false, added: 2, removed: 1 },
-    { path: "b", kind: "Conflicted", selected: false, added: 0, removed: 1 },
+    {
+      path: "a",
+      kind: "Modified",
+      lines: { added: 2, removed: 1 },
+      selected: false,
+    },
+    {
+      path: "b",
+      kind: "Conflicted",
+      lines: { added: 0, removed: 1 },
+      selected: false,
+    },
   ]);
   assert.deepEqual(c("indexRows", { index: list([]) }), []);
   assert.deepEqual(c("stagedLines", { model: { index: [a, b] } }), {

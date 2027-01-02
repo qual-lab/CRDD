@@ -1,4 +1,4 @@
-import {all,attr,bind,call,choose,type Definition,equals,event,not,solid,str} from '@crdd/design'
+import {all,attr,bind,call,choose,type Definition,equals,event,not,solid,str,style} from '@crdd/design'
 import type {IdentifierMethods as Methods,IdentifierScope as Scope} from '@ui/Standard/Identifier'
 const separators=/(\s*[／/→>,、]\s*)/
 export default {
@@ -10,21 +10,21 @@ export default {
   source:{type:'text',get:({value,copyValue}:Scope)=>copyValue??value},
   // 単一の ID は途中で折り返さない。複数の ID を区切った値は、区切りの後でだけ折り返す。
   pieces:{type:'Piece[]',get:({value}:Scope)=>value.split(separators).map((text,at)=>({at,text,separator:at%2>0}))},
+  essential:{type:'boolean',default:false,note:'名前の代わりに示す ID や、読んで照合する値。添えるだけの ID より読みやすい色で示す'},
   inside:{type:'boolean',condition:'Pressable'},
   copied:{type:'boolean?',state:true,resets:['value','copyValue'],note:'コピーの結果。まだ操作していない間は、値がない'}
  },
  methods:{finish:{args:['boolean'],run:({setCopied}:Methods,ok:boolean)=>setCopied(ok)}},
  styles:{
-  'Primary, Copyable':{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
-   attr("Text","Fill",solid("Base.Structural.Muted.Color"))
-  ]},
-  Primary:{extends:{from:'Text.MonoSmall',parts:["Text"],reason:"根そのものが文字の要素で、書式は識別子（等幅）と同じ"}},
-  Copyable:{extends:{from:'Text.MonoSmall',parts:["Text"],reason:"根そのものが文字の要素で、書式は識別子（等幅）と同じ"}}
+  'Primary, Copyable':{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'}},
+  // Primary は参照用に添える ID、Copyable は写して照合や検索に使う ID。
+  Primary:{tokens:[attr("Text","Fill",solid("Base.Structural.Muted.Color")),attr("Essential","Fill",solid("Base.Structural.Secondary.Color"))],extends:{from:'Text.MonoSmall',parts:["Text"],reason:"根そのものが文字の要素で、書式は識別子（等幅）と同じ"}},
+  Copyable:{tokens:[attr("Text","Fill",solid("Base.Structural.Secondary.Color"))],extends:{from:'Text.MonoSmall',parts:["Text"],reason:"根そのものが文字の要素で、書式は識別子（等幅）と同じ"}}
  },
  // 押せる面（選べる Card・押せる行）の中では、Copyable でもコピーを出さず表示だけにする（操作を入れ子にしない）。
  composition:{group:[
   {part:'Text',of:'@Text',root:true,props:{role:'Code',leftToRight:true,onCopied:event('finish')},children:[
-   {part:'Piece',of:'@Text',each:{of:bind('pieces'),as:'piece',key:bind('piece.at')},props:{lines:choose('piece.separator',undefined,'Keep'),breaks:bind('piece.separator')},children:[{value:bind('piece.text')}]}
+   {part:'Piece',of:'@Text',each:{of:bind('pieces'),as:'piece',key:bind('piece.at')},props:{lines:choose('piece.separator',undefined,'Keep'),breaks:bind('piece.separator')},appearance:{Fill:choose('essential',style('Essential.Fill'))},children:[{value:bind('piece.text')}]}
   ]},
   {part:'Copy',of:'IconButton.Primary',when:all(equals('variant','Copyable'),not('inside')),props:{label:str('Standard.Identifier.Copy',{id:bind('source')}),isolated:true,onClick:call('Text.copy',bind('source'))},children:[
    {part:'CopyIcon',of:'Icon.XSmall',props:{icon:'copy-id'}}

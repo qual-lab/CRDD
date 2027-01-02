@@ -18,9 +18,10 @@
 <p>見出し・本文・下部は Container、境界は Divider を使う。</p>
 <h3 id="K001">K001 使い方と使い分け</h3>
 <p>一つの見出しで補足内容を開閉する場面で使う。Accordion（Collections）の項目として、また単独でも使う。Variant は Primary だけとする。</p>
-<div class="recordTable"><table><thead><tr><th>開閉の範囲</th><th>開閉の操作になる場所</th></tr></thead><tbody><tr><td>Header</td><td>名前の範囲</td></tr><tr><td>Icon</td><td>図柄だけ</td></tr></tbody></table></div></section>
+<div class="recordTable"><table><thead><tr><th>開閉の範囲</th><th>開閉の操作になる場所</th></tr></thead><tbody><tr><td>Header</td><td>名前の範囲</td></tr><tr><td>Icon</td><td>図柄だけ</td></tr><tr><td>None</td><td>開閉しない。図柄も置かない。狭い幅で一覧を一つだけ見せるときなど、同じ見出しを保って開閉だけを止めるときに使う</td></tr></tbody></table></div>
+<div class="recordTable"><table><thead><tr><th>図柄の位置（disclosure）</th><th>使う場面</th></tr></thead><tbody><tr><td>End（既定）</td><td>単独の項目、Accordion の項目</td></tr><tr><td>Start</td><td>見出しの末尾に検索や操作が並び、開閉と取り違えやすい一覧</td></tr></tbody></table></div></section>
 <section><h2>設計根拠</h2>
-<p>図柄は右端に置き、閉じて右・開いて下を示す（選定案は左端で、右端へ変更した）。</p></section>
+<p>図柄は、閉じて右・開いて下を示す。位置は右端を既定とし、見出しの末尾に操作を並べる一覧だけ左端を選ぶ。</p></section>
 <section><h2>適用条件・保証</h2>
 <ul><li>開閉（Expanded）の OFF・ON と、Default・Hover・Pressed・Disabled を持ち、焦点は重ねる。</li><li>名前・補足・件数・見出しの操作は、開閉と分ける。</li><li>Disabled は開閉だけを止め、見出しの操作は止めない。</li><li>本文は開いたときだけ示し、必要なら本文だけをスクロールする。</li></ul></section><p class="sample-caption">CMP-000012%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/AccordionItem ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000012/component_definition.md</code></p>
 </main></body></html>

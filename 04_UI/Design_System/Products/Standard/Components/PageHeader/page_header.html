@@ -18,9 +18,9 @@
 <p>画面の見出しの帯に、タイトル（title）・表示の切替（views、例：Tabs）・右側の操作（actions）の3つの領域を並べる。各領域の中身は差し替えられ、操作とその並びは利用側（SCR）が組む。</p>
 <h3 id="K001">K001 使い方と使い分け</h3>
 <p>利用側が、Main Content の見出しの領域（Base）に置く。</p>
-<div class="recordTable"><table><thead><tr><th>操作</th><th>置き場所</th></tr></thead><tbody><tr><td>更新・詳細の開閉・別タブ表示など</td><td>右側の操作。更新→詳細の開閉→別タブ表示の順</td></tr><tr><td>詳細の全幅／分割の切替</td><td>詳細の側。ここには置かない</td></tr></tbody></table></div></section>
+<div class="recordTable"><table><thead><tr><th>操作</th><th>置き場所</th></tr></thead><tbody><tr><td>更新・別タブ表示など</td><td>右側の操作。更新→別タブ表示の順</td></tr><tr><td>左右の領域の見せ方の切替（<a href="../../../../Products/Standard/Components/SplitSwitcher/split_switcher.html">Split Switcher</a>）</td><td>右側の操作の末尾。領域の中に、拡大や復元の操作を重ねない</td></tr></tbody></table></div></section>
 <section><h2>設計根拠</h2>
 <ul><li>Variant は Primary だけとする。</li><li>各領域の部品（Tabs・Icon Button など）の外観は各部品が持ち、ここで上書きしない。</li><li>NarrowHeader.PaddingBlock は共通枠の狭い幅の上下の余白で、Header.PaddingBlock は広い幅だけに効く。</li></ul></section>
 <section><h2>適用条件・保証</h2>
-<p>幅が足りないときは折り返し、右側の操作は行の末尾にそろえる。表示の切替と右側の操作は、上に重ねる共通の表示（通知など）に覆わせない。</p></section><p class="sample-caption">CMP-000069%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/PageHeader ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000069/component_definition.md</code></p>
+<p>幅が足りないときは折り返す。右側の操作は、次の行へ回っても行の末尾にそろえる。表示の切替と右側の操作は、上に重ねる共通の表示（通知など）に覆わせない。</p></section><p class="sample-caption">CMP-000069%uFF08%u6240%u5C5E%20UI-000024%u30FBStandard%uFF09 ／ Components/PageHeader ／ ds.6 ／ %u767A%u884C%u6E08%u307F%u30FB%u5185%u5BB9%u672A%u627F%u8A8D ／ <code class="source">04_UI/Definitions/CMP-000069/component_definition.md</code></p>
 </main></body></html>

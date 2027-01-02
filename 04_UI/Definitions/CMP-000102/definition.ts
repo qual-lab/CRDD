@@ -127,7 +127,7 @@ export default {
   {part:'Columns',of:'@Region',props:{watch:bind('value'),onSettled:event('show')},appearance:{Tracks:['Fill','Fill'],Gap:style('Container.Gap')},children:(['Hours','Minutes'] as const).map(side=>{
    const one=side==='Hours'?'Hour':'Minute',list=side==='Hours'?'hours':'minutes'
    return {part:`${one}Side`,of:'@Region',appearance:{Direction:'Vertical',MinWidth:0},children:[
-    {part:`${one}Heading`,of:'@Region',appearance:{TextAlign:'Center'},children:[{part:`${one}Title`,of:'Text.BodySmall',props:{tone:'Muted'},children:[{value:str(`Standard.Time.${one}`)}]}]},
+    {part:`${one}Heading`,of:'@Region',appearance:{TextAlign:'Center'},children:[{part:`${one}Title`,of:'Text.BodySmall',props:{tone:'Secondary'},children:[{value:str(`Standard.Time.${one}`)}]}]},
     {part:side,of:'@Region',props:{role:'Group',label:str(`Standard.Time.${one}`),tabStop:false,onKey:event('keyed',side,raised(0),raised(1),raised(2))},appearance:{Direction:'Vertical',Scroll:'Vertical',Height:style('Column.Height')},children:[
      {part:one,of:'ListItem.Compact',omit:[{parts:['Overline','Title','SupportingText','Chevron'],reason:'数だけを並べる'}],each:{of:bind(list),as:'x',key:bind('x.id')},props:{selected:bind('x.chosen'),disabled:bind('x.disabled'),tabStop:bind('x.reached'),label:choose('x.now',str('Standard.Time.Current',{value:bind('x.id')}),bind('x.id')),onSelect:event(side==='Hours'?'pickHour':'pickMinute',bind('x.id'))},appearance:{Container:{MinHeight:style('Row.Height'),PaddingInline:style('Row.PaddingInline')}},children:[
       // 選んだ項目は、Calendar の日と同じく、面と枠の両方で示す。配色を環境が決めるときも、枠で分かる。

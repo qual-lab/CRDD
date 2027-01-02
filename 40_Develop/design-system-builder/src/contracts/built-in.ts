@@ -841,4 +841,5 @@ export const surfaceParts = [
   "Anchor",
   "Edge",
   "Scrim",
+  "Hint",
 ] as const;

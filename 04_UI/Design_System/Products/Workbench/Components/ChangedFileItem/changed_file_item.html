@@ -18,7 +18,8 @@
 <p>List Item の Primary に、変更の種別の印を加えて一行を表す。並び・選択の方式は List、件数・差分は利用側が持つ。</p>
 <h3 id="K001">K001 使い方と使い分け</h3>
 <p>作業ツリー・履歴の変更ファイルの行に使う。</p>
-<div class="recordTable"><table><thead><tr><th>位置</th><th>置くもの</th></tr></thead><tbody><tr><td>先頭</td><td>変更の種別の印</td></tr><tr><td>表題</td><td>ファイル名</td></tr><tr><td>補足</td><td>フォルダーのパス。長いパスは途中を省略する</td></tr><tr><td>末尾の補足</td><td>追加・削除した行数（lines）など</td></tr></tbody></table></div>
+<div class="recordTable"><table><thead><tr><th>位置</th><th>Primary（二段）</th><th>Compact（一段）</th></tr></thead><tbody><tr><td>先頭</td><td>変更の種別の印</td><td>同じ</td></tr><tr><td>本文</td><td>上にファイル名、下にフォルダー。長いパスは途中を省略する</td><td>フォルダー、ファイル名の順に続けて置く。入りきらないときは、フォルダーの途中から省く</td></tr><tr><td>末尾の補足</td><td>追加・削除した行数（lines）など</td><td>同じ</td></tr></tbody></table></div>
+<ul><li>どちらを使うかは、置く側が一覧の実際の幅から決め、一つの一覧の中では混ぜない。</li><li>省いた文字は見た目だけで、渡されたパス（path）は変えない。同じ名前のファイルも、パスで区別する。</li><li>一段では、パスの全体をツールチップで示す。</li><li>幅が足りないときは、先頭のフォルダーとファイル名を残して途中を省く。途中は、ファイルに近いフォルダーから残す。</li></ul>
 <div class="recordTable"><table><thead><tr><th>種別</th><th>印</th></tr></thead><tbody><tr><td>Added</td><td>A</td></tr><tr><td>Modified</td><td>M</td></tr><tr><td>Deleted</td><td>D</td></tr><tr><td>Renamed</td><td>R</td></tr><tr><td>Untracked</td><td>?</td></tr><tr><td>Conflicted</td><td>!</td></tr><tr><td>Submodule</td><td>S</td></tr><tr><td>Unknown（不明）</td><td>—</td></tr></tbody></table></div></section>
 <section><h2>設計根拠</h2>
 <ul><li>List Item を使う製品固有の部品（Custom）として、業務の意味の表現を汎用部品と分けて独立に変更・検証するため登録する。</li><li>List Item / Primary を根に直接置き、背景の全状態・焦点・文字・選択の印・補足の色・最小の高さ・間隔はその値を使う。</li><li>余白だけを、作業ツリーの密度に合わせて自身の値（上下 cell-y・左右 file-x）にする。List Item の内部の変数は上書きしない。</li><li>表題と補足の行間は List Item の公開入力（Tight）で詰め、List Item の中の要素を指定しない。</li><li>印の色は、種別ごとの Semantic Token としてこの部品が持つ。</li><li>行数は「+n −n」で示し、Diff Viewer の件数と同じ書式・同じ色の元（追加・削除の色）を使う。</li></ul></section>

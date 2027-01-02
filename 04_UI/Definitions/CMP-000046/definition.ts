@@ -7,7 +7,7 @@ const band={Direction:'Horizontal',Align:'Stretch',WidthMode:'Fill',Fill:style('
 const heading=(at:string):readonly Placed[]=>[
  {...named('HeaderIndent',at),of:'@Region',props:{decorative:true},appearance:{WidthMode:'Fixed'}},
  {...named('HeaderLine',at),of:'@Region',appearance:{Direction:'Horizontal',Align:'Center',WidthMode:'Fill',Gap:style('Header.Gap')},children:[
-  ...(at?[]:[{part:'Disclosure',of:'ExpansionControl.Item',omit:[{parts:['Toggle'],reason:'開閉は見出しが受け、図柄は飾りとして置く'}],props:{expanded:open}}]),
+  ...(at?[]:[{part:'Disclosure',of:'ExpansionControl.Item',omit:[{parts:['Trigger','Icon'],reason:'開閉は見出しが受け、図柄は飾りとして置く'}],props:{expanded:open}}]),
   {...named('Names',at),of:'@Region',appearance:{Direction:'Horizontal',Align:'Center',WidthMode:'Fill',Gap:style('Header.Gap')},children:[
    {...named('Heading',at),of:'Text.BodyMedium',props:{lines:'Anywhere'},children:[{value:choose(present('section.label'),bind('section.label'),bind('section.name'))}]},
    {...named('Count',at),of:'Text.BodySmall',when:present('section.count'),children:[{value:choose(equals('section.count.shown',bind('section.count.total')),str('Standard.Count.Total',{total:bind('section.count.total')}),str('Standard.Count.Shown',{shown:bind('section.count.shown'),total:bind('section.count.total')}))}]}
@@ -44,7 +44,7 @@ export default {
    attr("Header","PaddingInline","Base.Interactive.Item.PaddingInline"),
    attr("HeaderIndent","Width","Base.Interactive.Marker.Width"),
    attr("Header","Gap","Base.Structural.Tight.Gap"),
-   attr("Count","Fill",solid("Base.Structural.Muted.Color")),
+   attr("Count","Fill",solid("Base.Structural.Secondary.Color")),
    attr("FocusRing","Fill",solid("Base.Interactive.Focus.Color")),
    attr("FocusRing","Width","Base.Interactive.Focus.Width"),
    attr('Heading.Text','FontWeight','Base.Typography.Bold.FontWeight')

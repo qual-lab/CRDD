@@ -9,10 +9,10 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
  const {error,description,...rest}=props
  return {part:id+'Field',of:'FormField.Primary',props:{label,required,...(error===undefined?{}:{error}),...(description===undefined?{}:{description})},children:[{part:id,of,props:{label,...(required?{required:true}:{}),...rest}}]}
@@ -20,7 +20,7 @@ const field=(id:string,label:Value,of:string,props:Box,required=false):Placed=>{
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -96,14 +96,14 @@ export default {
   field('By',str('Workbench.SwitchSubmoduleRevision.By'),'Select.Primary',{value:bind('by'),options:[{id:'Tag',label:str('Workbench.SwitchSubmoduleRevision.By.Tag')},{id:'Branch',label:str('Workbench.SwitchSubmoduleRevision.By.Branch')},{id:'Commit',label:str('Workbench.SwitchSubmoduleRevision.By.Commit')}],onChange:event('chooseBy',raised())}),
   when(any(equals('by','Tag'),equals('by','Branch')),{group:[
    when(present('options'),field('Candidate',str('Workbench.SwitchSubmoduleRevision.Candidate'),'Select.Primary',{value:bind('pickedTag'),options:bind('options'),onChange:event('choose',raised())})),
-   when(not(present('options')),muted('NoCandidates',choose('untaken',str('Workbench.SwitchSubmoduleRevision.Untaken'),str('Workbench.SwitchSubmoduleRevision.NoCandidates'))))
+   when(not(present('options')),secondary('NoCandidates',choose('untaken',str('Workbench.SwitchSubmoduleRevision.Untaken'),str('Workbench.SwitchSubmoduleRevision.NoCandidates'))))
   ]}),
   when(equals('by','Commit'),field('CommitId',str('Workbench.SwitchSubmoduleRevision.By.Commit'),'TextField.Primary',{value:bind('commit'),onChange:event('write',raised()),invalid:present('wrong'),error:bind('wrong')},true)),
   frame('FetchActs',row,[button('FetchCandidates',str('Workbench.SwitchSubmoduleRevision.Fetch'),event('fetchCandidates'),{disabled:any(not('model.edit'),present('pending'))}),when(present('told'),{...text('Told','BodyMedium',bind('told'),{role:'Status'})})]),
-  muted('FetchNote',str('Workbench.SwitchSubmoduleRevision.Fetch.Note')),
+  secondary('FetchNote',str('Workbench.SwitchSubmoduleRevision.Fetch.Note')),
   when(present('barrier'),paragraph('Barrier',bind('barrier'))),
-  muted('ParentNote',str('Workbench.SwitchSubmoduleRevision.ParentNote')),
-  when(all('model.edit',present('child'),not(present('barrier')),not(present('pending')),not('able')),muted('NotAble',choose(present('version'),str('Workbench.SwitchSubmoduleRevision.Same'),str('Workbench.SwitchSubmoduleRevision.Unchosen')))),
+  secondary('ParentNote',str('Workbench.SwitchSubmoduleRevision.ParentNote')),
+  when(all('model.edit',present('child'),not(present('barrier')),not(present('pending')),not('able')),secondary('NotAble',choose(present('version'),str('Workbench.SwitchSubmoduleRevision.Same'),str('Workbench.SwitchSubmoduleRevision.Unchosen')))),
   failure,
   frame('Acts',{...row,Justify:'End'},[button('Close',str('Standard.Action.Close'),event('close')),button('Run',str('Workbench.SwitchSubmoduleRevision.Run'),event('run'),{disabled:not('able')},'Primary')])
  ])

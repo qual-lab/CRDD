@@ -289,6 +289,40 @@ test("一つずつ見せる領域は、置いた順によらず同じ並びに�
     ]);
   }
 });
+test("段の中がいつも次の段のどれかに分かれるなら、外側だけの場面を作らず、一つの並びの段として示す", async () => {
+  const inside = (third: string) =>
+      `{part:'Lists',of:'@Region',appearance:{Visibility:choose(${third},'Visible','Collapsed')},children:[${area_("Log", "equals('step','one')")},${area_("Files", "equals('step','two')")}]}`,
+    extracted = async (third: string) => {
+      const f = await extract({
+        properties: "step:{type:'text',state:true,default:'one'}",
+        methods: setter("go", "Step"),
+        composition: [
+          inside(third),
+          area_("Detail", "equals('step','three')"),
+          button("ToFiles", "event('go','two')"),
+          button("ToDetail", "event('go','three')"),
+        ],
+      });
+      return f.scenes
+        .filter((x) => x.kind === "stage")
+        .map((x) => [short(x.id), x.up === harbor]);
+    };
+  assert.deepEqual(
+    await extracted("any(equals('step','one'),equals('step','two'))"),
+    [
+      ["Log", true],
+      ["Files", true],
+      ["Detail", true],
+    ],
+  );
+  // 中のどの段も見えないときがあるなら、外側も場面として残す。
+  assert.deepEqual(await extracted("not(equals('step','three'))"), [
+    ["Lists", true],
+    ["Log", false],
+    ["Files", false],
+    ["Detail", true],
+  ]);
+});
 test("二つの段と、その間で替わる帯を、置いた順によらず見分け、複合の条件で替わる中身も示す", async () => {
   const one = area_("One", "equals('step','one')"),
     two = area_("Two", "equals('step','two')"),

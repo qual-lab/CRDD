@@ -9,12 +9,12 @@ const when=(test:Test,placed:Placed):Placed=>({...placed,when:test})
 const frame=(id:string,container:Value,children:readonly Placed[],props?:Box):Placed=>({part:id,of:'Frame.Primary',appearance:{Container:container},children,...(props?{props}:{})})
 const text=(id:string,variant:string,value:Value,props?:Box):Placed=>({part:id,of:'Text.'+variant,children:[words(value)],...(props?{props}:{})})
 const paragraph=(id:string,value:Value):Placed=>text(id,'BodyMedium',value,{role:'Paragraph',lines:'Written'})
-const muted=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Muted'})
+const secondary=(id:string,value:Value):Placed=>text(id,'BodySmall',value,{tone:'Secondary'})
 const button=(id:string,label:Value,onClick:Value,props?:Box,variant='Secondary'):Placed=>({part:id,of:'Button.'+variant,props:{onClick,...props},children:[words(label)]})
 const iconButton=(id:string,icon:Value,label:Value,onClick:Value,props?:Box):Placed=>({part:id,of:'IconButton.Primary',props:{label,onClick,...props},children:[{part:id+'Icon',of:'Icon.Small',props:{icon}}]})
 const state=(id:string,kind:Value,message:Value,description?:Value):Placed=>({part:id,of:'StateView.Primary',props:{kind,message,...(description===undefined?{}:{description})}})
 const badge=(id:string,label:Value,tone:Value,variant='Dot'):Placed=>({part:id,of:'Badge.'+variant,props:{tone},children:[words(label)]})
-const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[muted(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
+const pair=(id:string,label:Value,value:Value):Placed=>frame(id,{Gap:'L1'},[secondary(id+'Label',label),text(id+'Value','BodyMedium',value,{weight:'Medium'})])
 const pairs=(id:string,...children:readonly Placed[]):Placed=>frame(id,{Direction:'Horizontal',Align:'Start',Wrap:true,Gap:'L9'},children)
 const listOf=(id:string,label:Value,of:string,empty:Value,item:Box,trailing?:readonly Placed[]):Placed=>({part:id,of:'List.Primary',props:{label},slots:{
  empty:[state(id+'Empty','Empty',empty)],
@@ -37,7 +37,7 @@ const confirm=(title:Value,loss:Value,action:Value,variant='Danger',more:readonl
 const failure:Placed=when(present('failure'),{...text('Failure','BodyMedium',bind('failure'),{role:'Alert'})})
 const requests=(id:string,of:string,inquire:string,more:readonly Placed[]=[]):Placed=>({...frame(id,stack,[
  {part:id+'Item',of:'Container.Card',each:{of:bind(of),as:'q',key:bind('q.id')},children:[frame(id+'Body',line,[
-  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),muted(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
+  frame(id+'Words',{Gap:'L1'},[text(id+'Title','BodyMedium',str('Workbench.Shared.Pending',{label:bind('q.label')}),{weight:'Bold'}),secondary(id+'Note',str('Workbench.Shared.PendingNote',{id:bind('q.id')}))]),
   button(inquire,str('Workbench.Shared.Inquire'),event('inquire',bind('q.id')))
  ])]},...more
 ],{role:'Status'}),when:not(equals(of+'.length',0))})
@@ -130,17 +130,17 @@ export default {
    pairs('HandoverPairs',pair('HandoverId',str('Workbench.AdministratorHandover.Id'),bind('model.id')),pair('From',str('Workbench.AdministratorHandover.From'),bind('model.from.name')),pair('To',str('Workbench.AdministratorHandover.To'),choose(present('successor'),bind('successor.name'),str('Workbench.AdministratorHandover.To.None')))),
    paragraph('PeopleNote',str('Workbench.AdministratorHandover.People.Note')),
    listOf('Candidates',str('Workbench.AdministratorHandover.Candidates'),'rows',str('Workbench.AdministratorHandover.NoCandidates'),{title:bind('x.label'),supporting:choose(present('x.detail'),str('Workbench.AdministratorHandover.Lack',{name:bind('x.detail')}),str('Workbench.AdministratorHandover.Able')),selected:equals('x.id',bind('model.successor')),onSelect:choose('x.able',event('choose',bind('x.id')))},[badge('CandidateState',checkLabel('x.state'),checkTone('x.state'))]),
-   when(not('open'),muted('SuccessorFixed',str('Workbench.AdministratorHandover.Successor.Fixed'))),
-   when(all('open',present('pending')),muted('SuccessorWait',str('Workbench.AdministratorHandover.Successor.Wait'))),
+   when(not('open'),secondary('SuccessorFixed',str('Workbench.AdministratorHandover.Successor.Fixed'))),
+   when(all('open',present('pending')),secondary('SuccessorWait',str('Workbench.AdministratorHandover.Successor.Wait'))),
    when(present('successor'),checkList('SeatChecks',str('Workbench.AdministratorHandover.Seat'),'successor.checks')),
    frame('PeopleActs',row,[button('ToUsers',str('Workbench.AdministratorHandover.ToUsers'),event('openUsers'))])
   ]},
   {id:'manage',title:str('Workbench.AdministratorHandover.Section.Manage'),content:[
    paragraph('ManageNote',str('Workbench.AdministratorHandover.Manage.Note')),
-   when(not(present('successor')),muted('ManageFirst',str('Workbench.AdministratorHandover.Manage.First'))),
+   when(not(present('successor')),secondary('ManageFirst',str('Workbench.AdministratorHandover.Manage.First'))),
    {group:[
     pairs('ManagePairs',pair('ManageState',str('Workbench.AdministratorHandover.Manage'),checkLabel('model.manage.state')),{...pair('ManageAt',str('Workbench.AdministratorHandover.Manage.At'),bind('model.manage.at')),when:present('model.manage.at')}),
-    when(present('model.manage.detail'),muted('ManageDetail',bind('model.manage.detail'))),
+    when(present('model.manage.detail'),secondary('ManageDetail',bind('model.manage.detail'))),
     when(all(free,not(equals('model.manage.state','Done'))),frame('ManageActs',row,[
      button('AskManage',str('Workbench.AdministratorHandover.Manage.Ask'),event('manage','askManage')),
      button('CheckManage',str('Workbench.AdministratorHandover.Manage.Check'),event('manage','checkManage'))
@@ -149,7 +149,7 @@ export default {
   ]},
   {id:'release',title:str('Workbench.AdministratorHandover.Section.Release'),content:[
    when(equals('model.stage','Done'),paragraph('ReleaseDone',str('Workbench.AdministratorHandover.Release.Done'))),
-   when(not(equals('model.manage.state','Done')),muted('ReleaseWait',str('Workbench.AdministratorHandover.Release.Wait'))),
+   when(not(equals('model.manage.state','Done')),secondary('ReleaseWait',str('Workbench.AdministratorHandover.Release.Wait'))),
    when(all(any(equals('model.stage','Choosing'),equals('model.stage','Verifying')),not(present('pending'))),frame('ReleaseActs',row,[button('Release',str('Workbench.AdministratorHandover.Release'),event('askRelease'),{disabled:not(equals('model.manage.state','Done'))},'Danger')])),
    when(not(equals('model.routes.length',0)),checkList('Routes',str('Workbench.AdministratorHandover.Routes'),'model.routes')),
    when(all(equals('model.stage','Releasing'),not(present('pending'))),frame('RouteActs',row,[button('CheckRelease',str('Workbench.AdministratorHandover.Routes.Check'),event('manage','checkRelease'))])),

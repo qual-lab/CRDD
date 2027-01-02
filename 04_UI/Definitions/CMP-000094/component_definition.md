@@ -27,7 +27,7 @@
 | 一つの領域を全幅で使う | 領域をそのまま置く | 見せ方を変えない |
 | 一つの領域の読み幅を抑える、中央に寄せる | [Frame](../CMP-000091/component_definition.md) の MaxWidth（48em）と Align・Justify | 見せ方を変えない |
 | 二つの領域を左右に分ける | [Split View](../CMP-000092/component_definition.md) | Tabs・DrillDown・Stack から選ぶ |
-| 三つの領域を並べる | Split View。間の領域は最小の幅を保つ（`keep`） | DrillDown を二段重ねるか、Tabs で切り替える |
+| 三つの領域を並べる | まず、関係の近い二つを上下に分けて左右二つの領域にできるかを確かめる。できないときは Split View。間の領域は最小の幅を保つ（`keep`） | DrillDown を二段重ねるか、Tabs で切り替える |
 | 順に読む領域を縦に積む | Frame の縦の並び | 見せ方を変えない |
 
 各組み立ては[操作見本](../../Design_System/Products/Standard/Components/MainContent/main_content.html)と[レスポンシブ設計](../../Design_System/Products/Standard/Guidelines/responsive.html#patterns)で確かめられる。
@@ -59,8 +59,7 @@
 | 本文の組み立て | 照合した場面 |
 |---|---|
 | 一つの領域 | 設定の一般・ツール・ネットワーク、利用開始、実行詳細。ログインは中央配置の利用例候補 |
-| 二つの領域 | Summary、Work の4つの表示、Topics・宿題・会議、Files、管理、AI選択、コミット履歴以外のソース管理 |
-| 三つの領域 | コミット履歴 |
+| 二つの領域 | Summary、Work の4つの表示、Topics・宿題・会議、Files、管理、AI選択、ソース管理。コミット履歴は、左を履歴と変更ファイルの上下に分ける |
 
 試行での利用を複数画面への組込実績とは扱わない。
 [対応表と未確認範囲](../../../99_Roadmap/Changes/CHG-000083/ui-review/review-results.md#d27-map)。
