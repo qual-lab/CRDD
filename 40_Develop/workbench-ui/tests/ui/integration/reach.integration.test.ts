@@ -24,6 +24,10 @@ const states = {
     "[opened,setOpened]=useKept<boolean>(()=>false,[])",
     "[opened,setOpened]=useKept<boolean>(()=>true,[])",
   ],
+  // 出していない説明は作らないため、出す条件によらず、出したところを描く。
+  "Tooltip.tsx": ["((!!show&&(!!opened||!!description))?", "(true?"],
+  // 見える所へ近づくまで作らない本文も、作ったところを描く。
+  "DiffViewer.tsx": ["reserve={entry.reserve}", "reserve={undefined}"],
   "ExecutionMonitor.tsx": [
     "useKept<boolean>(()=>false,[narrow])",
     "useKept<boolean>(()=>true,[narrow])",

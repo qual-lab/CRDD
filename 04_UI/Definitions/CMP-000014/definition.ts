@@ -11,8 +11,8 @@ const line=(part:string,at:string,format:string,value:string,when:Test)=>
 const divider=(at:string)=>({...named('Divider',at),of:'@Region',when:bind('divided'),props:{decorative:true},appearance:{Position:'Absolute',Left:0,Right:0,Bottom:0,Height:style('Divider.Height')}}) as const
 const inside=(at:string)=>[
  {...named('Indent',at),of:'@Region',props:{decorative:true},appearance:{WidthMode:'Fixed',Width:'Indent'}},
- {...named('Room',at),of:'@Region',when:not(equals('variant','Compact')),props:{decorative:true},appearance:{WidthMode:'Fixed',Width:style('Indicator.Width')}},
- {...named('Body',at),of:'@Region',appearance:{Direction:'Horizontal',Align:'Center',WidthMode:'Fill',Gap:style('Container.Gap')},children:[
+ // 選択の印の幅は、印を引かない行でも空けて、中身の始まりをそろえる。
+ {...named('Body',at),of:'@Region',appearance:{Direction:'Horizontal',Align:'Center',WidthMode:'Fill',Gap:style('Container.Gap'),PaddingInlineStart:choose(not(equals('variant','Compact')),style('Indicator.Width'))},children:[
   {...named('Leading',at),of:'@Region',when:present('leading'),appearance:{Direction:'Horizontal',Align:'Center',Justify:'Center',WidthMode:'Hug',HeightMode:choose(equals('leadingAlign','Stretch'),'Fill','Auto')},children:[{value:bind('leading')}]},
   {...named('Content',at),of:'@Region',appearance:{WidthMode:'Fill',PaddingBlock:inset},children:[
    {value:bind('children')},

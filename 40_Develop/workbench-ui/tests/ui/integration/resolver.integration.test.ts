@@ -247,12 +247,11 @@ test("不足・二重出力・書体の不正な重みを配布前に検出す�
       ),
     /ここでは変えられない値/,
   );
+  // style の中身を条件にすると、並びの親の style が一つ変わるだけで、中の全要素の計算がやり直しになる。
+  assert.doesNotMatch(base.css, /\[style\b/);
+  assert.match(base.css, /\[data-layers~="--/);
   for (const line of base.css.split("\n")) {
-    const names = Array.from(
-      // 選択子の中の照合（[style*="--…:"]）は、宣言ではない。
-      line.replace(/\[style[^\]]*\]/g, "").matchAll(/--([\w-]+):/g),
-      (m) => m[1],
-    );
+    const names = Array.from(line.matchAll(/--([\w-]+):/g), (m) => m[1]);
     assert.equal(names.length, new Set(names).size);
   }
 });

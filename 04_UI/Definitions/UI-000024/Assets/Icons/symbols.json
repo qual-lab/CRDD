@@ -5,6 +5,8 @@
  "previous-column": {"name":"前の列","path":"M15 5l-7 7 7 7"},
  "next-column": {"name":"次の列","path":"M9 5l7 7-7 7"},
  "copy-id": {"name":"IDをコピー","path":"M9 9h12v12H9zM15 6V3H3v12h3"},
+ "copy-diff": {"name":"差分をコピー","path":"M9 9h12v12H9zM15 6V3H3v12h3M12 13h6M15 10v6M12 18.5h6"},
+ "copy-file": {"name":"一つのファイルの差分をコピー","path":"M9 7h7l5 5v9H9zM16 7v5h5M14 4V3H3v14h3"},
  "detach": {"name":"別タブで開く","path":"M14 3h7v7M21 3L10 14M11 5H4v15h15v-7"},
  "split": {"name":"左右に並べる","path":"M3 5h18v14H3zM12 5v14"},
  "split-first": {"name":"左だけを示す","path":"M3 5h18v14H3zM3.7 6.4h7.3M3.7 7.8h7.3M3.7 9.2h7.3M3.7 10.6h7.3M3.7 12h7.3M3.7 13.4h7.3M3.7 14.8h7.3M3.7 16.2h7.3M3.7 17.6h7.3M11 5v14"},

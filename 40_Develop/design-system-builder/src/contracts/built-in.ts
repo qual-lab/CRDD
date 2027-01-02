@@ -502,6 +502,14 @@ const everyRegion: readonly Parts[] = [
         note: "中の操作を受けず、焦点も移さない",
       },
       busy: { type: "boolean?", note: "中身がまだ確かでない間" },
+      reserve: {
+        type: "number?",
+        note: "中身を、見える所へ近づくまで作らずに空けておく高さ（px）。一度作った中身は、離れても残す。値がなければ、すぐに作る。高さの決まった、送る領域の中で、縦に積み、横いっぱいに広がる所に使う",
+      },
+      reserveLabel: {
+        type: "text?",
+        note: "空けている間だけ置く、中身をすぐに作る操作の読み上げの名前。見える所へ送らない読み方でも中身へ届く。操作すると、この領域へ焦点を移す",
+      },
       invalid: { type: "boolean?", note: "中身に誤りがある" },
       selectable: {
         type: "boolean?",

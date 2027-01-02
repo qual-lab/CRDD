@@ -156,11 +156,20 @@ CMP-000074 MarkdownViewer Listing props.label（readable かつ 「raw」でな�
 "Standard.CodeViewer.Failure","UI-000024","内容を取得できません。","","未翻訳（仮文言）","ファイルの内容を取得できないとき","","CMP-000072 CodeViewer State props.message（「variant が ""Line""」でない、かつ 「shown」でない、かつ code が null）"
 "Standard.CodeViewer.Empty","UI-000024","内容がありません（空のファイル）。","","未翻訳（仮文言）","取得でき、中身が空のファイルだったとき","","CMP-000072 CodeViewer State props.message（「variant が ""Line""」でない、かつ 「shown」でない、かつ 「code が null」でない）"
 "Standard.DiffViewer.Label","UI-000024","差分","","未翻訳（仮文言）","変更前後の比較の読み上げ名","","CMP-000073 DiffViewer label の既定値"
-"Standard.DiffViewer.Removed","UI-000024","削除","","未翻訳（仮文言）","差分で消えた行の読み上げ。項目を消す操作や、消えたファイルの状態ではない","","CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty」でない、かつ cell.change が ""Removed""）"
-"Standard.DiffViewer.Added","UI-000024","追加","","未翻訳（仮文言）","差分で増えた行の読み上げ。項目を加える操作や、増えたファイルの状態ではない","","CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty」でない、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）"
+"Standard.DiffViewer.Removed","UI-000024","削除","","未翻訳（仮文言）","差分で消えた行の読み上げ。項目を消す操作や、消えたファイルの状態ではない","","CMP-000073 DiffViewer RulerMark props.label（「trouble がある」でない、かつ entry.file.parted、かつ 「cell.empty」でない、かつ cell.change が ""Removed""）
+CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty または cell.hit がある」でない、かつ cell.change が ""Removed""）
+CMP-000073 DiffViewer HitMark props.label（「trouble がある」でない、かつ cell.hit がある、かつ cell.change が ""Removed""）"
+"Standard.DiffViewer.Added","UI-000024","追加","","未翻訳（仮文言）","差分で増えた行の読み上げ。項目を加える操作や、増えたファイルの状態ではない","","CMP-000073 DiffViewer RulerMark props.label（「trouble がある」でない、かつ entry.file.parted、かつ 「cell.empty」でない、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）
+CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty または cell.hit がある」でない、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）
+CMP-000073 DiffViewer HitMark props.label（「trouble がある」でない、かつ cell.hit がある、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）"
 "Standard.DiffViewer.Unselected","UI-000024","比較するファイルを選択してください。","","未翻訳（仮文言）","比べるファイルを選んでいないとき","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ 「trouble が ""Error""」でない、かつ 「trouble が ""Empty""」でない）"
 "Standard.DiffViewer.Empty","UI-000024","差分はありません。","","未翻訳（仮文言）","比べた結果、違いがなかったとき。一覧に変更がない場合とは違う","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ 「trouble が ""Error""」でない、かつ trouble が ""Empty""）"
 "Standard.DiffViewer.Failure","UI-000024","差分を取得できません。","","未翻訳（仮文言）","比べる内容を取得できないとき","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ trouble が ""Error""）"
+"Standard.DiffViewer.ShowFile","UI-000024","{path} の差分を表示","","未翻訳（仮文言）","まだ描いていないファイルの差分を、その場に描く操作の読み上げ名","{path} text 例 src/view/Table.tsx","CMP-000073 DiffViewer Patch props.reserveLabel（「trouble がある」でない）"
+"Standard.DiffViewer.ShowRest","UI-000024","{line} 行目からの続きを表示（{path}）","","未翻訳（仮文言）","長い差分の、まだ描いていない続きを、その場に描く操作の読み上げ名。行の番号で、どこの続きかを区別する。番号は変更後のもので、変更後の行がない所だけ変更前のもの","{path} text 例 src/app.ts
+{line} number 例 65","CMP-000073 DiffViewer Piece props.reserveLabel（「trouble がある」でない）"
+"Standard.DiffViewer.Match","UI-000024","一致した行（{current} / {total} 件）","","未翻訳（仮文言）","検索でいま見ている行の読み上げ名","{current} number 例 3
+{total} number 例 12","CMP-000073 DiffViewer HitLine props.label（「trouble がある」でない、かつ cell.hit がある）"
 "Standard.DiffViewer.Reveal","UI-000024","一覧で表示","","未翻訳（仮文言）","差分のファイルを、一覧の中で示す操作","","CMP-000073 DiffViewer Reveal value（「trouble がある」でない、かつ reveal がある）"
 "Standard.DiffViewer.RevealFile","UI-000024","{path} を一覧で表示","","未翻訳（仮文言）","差分のファイルを一覧の中で示す操作の読み上げ名","{path} text 例 src/view/Table.tsx","CMP-000073 DiffViewer Reveal props.label（「trouble がある」でない、かつ reveal がある）"
 "Standard.DiffViewer.FileDiff","UI-000024","{path} の差分","","未翻訳（仮文言）","一つのファイルの差分の読み上げ名","{path} text 例 src/view/Table.tsx","CMP-000073 DiffViewer Patch props.label（「trouble がある」でない）"

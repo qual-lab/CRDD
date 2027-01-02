@@ -18,9 +18,11 @@ export default {
  },
  events:{
   onChange:{args:['text']},
-  onCommit:{optional:true,note:'書き終えた。Enter を押したか、焦点が離れた'}
+  onCommit:{optional:true,note:'書き終えた。Enter を押したか、焦点が離れた'},
+  onKey:{optional:true,args:['text','boolean','boolean'],returns:'boolean?',note:'入力の中で押したキーと、Shift・Ctrl（macOS では Command）を押しているか。true を返すと、標準の働きを止める'}
  },
  methods:{
+  focus:{public:true,note:'入力へ焦点を移す',run:({children}:Methods)=>children.Input.focus()},
   clear:{run:({onChange,children}:Methods)=>{onChange('');children.Input.focus()}}
  },
  styles:{
@@ -52,7 +54,7 @@ export default {
   {part:'SearchIcon',of:'Icon.Small',when:equals('variant','Search'),props:{icon:'search'}},
   {part:'Label',of:'Text.BodyMedium',when:all(equals('variant','Primary'),not('inField')),children:[{value:bind('label')}]},
   {part:'Input',of:'@Input',props:{role:choose(equals('variant','Search'),'Search','Text'),label:bind('label'),value:bind('value'),onEdit:event('onChange'),
-    placeholder:bind('hint'),autoComplete:bind('autoComplete'),required:bind('required'),disabled:bind('disabled'),readOnly:bind('readOnly'),invalid:bind('invalid'),onCommit:event('onCommit'),onBlur:event('onCommit')},
+    placeholder:bind('hint'),autoComplete:bind('autoComplete'),required:bind('required'),disabled:bind('disabled'),readOnly:bind('readOnly'),invalid:bind('invalid'),onCommit:event('onCommit'),onBlur:event('onCommit'),onKey:event('onKey')},
    appearance:{WidthMode:'Fill',HeightMode:'Fill'}},
   {part:'Clear',of:'IconButton.Primary',when:all(equals('variant','Search'),present('value'),not('disabled'),not('readOnly')),props:{label:str('Standard.Action.Clear'),onClick:event('clear')},children:[{part:'ClearIcon',of:'Icon.XSmall',props:{icon:'close'}}]}
  ]}

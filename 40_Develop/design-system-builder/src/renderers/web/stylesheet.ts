@@ -192,6 +192,10 @@ export function bindings(
           x.owner === owner &&
           classesOf(x.target).some((c) => classesOf(target).includes(c)),
       );
+  /** 使う場所が層を決めた根の条件。送りの棒の指定は、棒を持つ領域が受け取る。 */
+  const barOwners = new Set(web.bars.map((x) => x.owner)),
+    givenIn = (owner: string, name: string) =>
+      barOwners.has(owner) ? "[data-bars]" : `[data-layers~="${name}"]`;
   for (const x of clad)
     if (
       !web.drawn.some(
@@ -254,14 +258,14 @@ export function bindings(
       );
       // 標準が一色だけの場所は、使う場所の指定が層を渡したときだけ層を描く。入れ子の同じ部品は、外側の層を受け継がない。
       if (depth && stack && !held) {
-        const given = `[style*="${from}-image:"]`,
+        const given = givenIn(x.owner, from),
           at = target.lastIndexOf("::"),
           cut = at < 0 ? target.length : at;
         rules.push(
           `.system.system ${target.slice(0, cut)}:is(${given},${given} *)${target.slice(cut)}{${images}}`,
         );
         const list = nested.get(x.owner) ?? [];
-        nested.set(x.owner, [...list, `${from}-image`]);
+        nested.set(x.owner, [...list, from]);
       }
       for (const [v, root] of Object.entries(own)) {
         if (shared && !x.list.includes(v)) continue;
@@ -300,7 +304,7 @@ export function bindings(
     const list = Object.values(must(web.roots.get(owner)));
     for (const name of new Set(names))
       rules.push(
-        `.system.system [style*="${name}:"] :is(${[...new Set(list)].join(",")}){${name}:none}`,
+        `.system.system ${givenIn(owner, name)} :is(${[...new Set(list)].join(",")}){${name}-image:none}`,
       );
   }
   for (const [root, list] of roots)

@@ -43,6 +43,7 @@ export default {
  },
  methods:{
   focus:{public:true,note:'開閉の操作へ焦点を移す。受け付けないときは、本文へ移す',run:({trigger,children}:Methods)=>{if(trigger==='None')children.Region.focus();else (children.HeaderText??children.IconTrigger??children.StartIconTrigger)?.focus()}},
+  reveal:{public:true,note:'見出しが、縦に送る領域の上端へ来るまで送る',run:({children}:Methods)=>children.Container.reveal(0)},
   toggle({disabled,expanded,opened,setOwn,onExpandedChange}:Methods){if(disabled)return;if(expanded===undefined)setOwn(!opened);onExpandedChange?.(!opened)}
  },
  styles:{

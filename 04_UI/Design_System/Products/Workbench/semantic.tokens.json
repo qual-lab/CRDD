@@ -9740,17 +9740,6 @@
       },
       "DiffViewer": {
         "Primary": {
-          "FileName": {
-            "Fill": {
-              "$type": "fill",
-              "$value": [
-                {
-                  "kind": "solid",
-                  "color": "{Semantic.Base.Accent.Default.Color}"
-                }
-              ]
-            }
-          },
           "Reveal": {
             "Fill": {
               "$type": "fill",
@@ -9919,6 +9908,25 @@
             }
           },
           "File": {
+            "HeaderText": {
+              "Fill": {
+                "Default": {
+                  "$type": "fill",
+                  "$value": [
+                    {
+                      "kind": "solid",
+                      "color": "{Semantic.Base.Accent.Default.Color}"
+                    }
+                  ]
+                }
+              }
+            },
+            "Container": {
+              "HeightMode": {
+                "$type": "keyword",
+                "$value": "Hug"
+              }
+            },
             "Region": {
               "Header": {
                 "FontSize": {
@@ -22925,17 +22933,6 @@
             },
             "DiffViewer": {
               "Primary": {
-                "FileName": {
-                  "Fill": {
-                    "$type": "fill",
-                    "$value": [
-                      {
-                        "kind": "solid",
-                        "color": "{Semantic.Base.Accent.Default.Color}"
-                      }
-                    ]
-                  }
-                },
                 "Reveal": {
                   "Fill": {
                     "$type": "fill",
@@ -23104,6 +23101,25 @@
                   }
                 },
                 "File": {
+                  "HeaderText": {
+                    "Fill": {
+                      "Default": {
+                        "$type": "fill",
+                        "$value": [
+                          {
+                            "kind": "solid",
+                            "color": "{Semantic.Base.Accent.Default.Color}"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "Container": {
+                    "HeightMode": {
+                      "$type": "keyword",
+                      "$value": "Hug"
+                    }
+                  },
                   "Region": {
                     "Header": {
                       "FontSize": {
@@ -29451,9 +29467,6 @@
             "Semantic.Components.CodeViewer.Line.Ground.Fill": [
               "Semantic.Base.Structural.Surface.Color"
             ],
-            "Semantic.Components.DiffViewer.Primary.FileName.Fill": [
-              "Semantic.Base.Accent.Default.Color"
-            ],
             "Semantic.Components.DiffViewer.Primary.Reveal.Fill": [
               "Semantic.Base.Accent.Default.Color"
             ],
@@ -29508,6 +29521,10 @@
             "Semantic.Components.DiffViewer.Primary.Written.Ground.Fill": [
               "Semantic.Base.Structural.PanelSurface.Color"
             ],
+            "Semantic.Components.DiffViewer.Primary.File.HeaderText.Fill.Default": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.DiffViewer.Primary.File.Container.HeightMode": [],
             "Semantic.Components.DiffViewer.Primary.File.Region.Header.FontSize": [
               "Semantic.Base.Typography.Control.FontSize"
             ],
@@ -40561,17 +40578,6 @@
             },
             "DiffViewer": {
               "Primary": {
-                "FileName": {
-                  "Fill": {
-                    "$type": "fill",
-                    "$value": [
-                      {
-                        "kind": "solid",
-                        "color": "{Semantic.Base.Accent.Default.Color}"
-                      }
-                    ]
-                  }
-                },
                 "Reveal": {
                   "Fill": {
                     "$type": "fill",
@@ -40740,6 +40746,25 @@
                   }
                 },
                 "File": {
+                  "HeaderText": {
+                    "Fill": {
+                      "Default": {
+                        "$type": "fill",
+                        "$value": [
+                          {
+                            "kind": "solid",
+                            "color": "{Semantic.Base.Accent.Default.Color}"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "Container": {
+                    "HeightMode": {
+                      "$type": "keyword",
+                      "$value": "Hug"
+                    }
+                  },
                   "Region": {
                     "Header": {
                       "FontSize": {
@@ -47091,9 +47116,6 @@
             "Semantic.Components.CodeViewer.Line.Ground.Fill": [
               "Semantic.Base.Structural.Surface.Color"
             ],
-            "Semantic.Components.DiffViewer.Primary.FileName.Fill": [
-              "Semantic.Base.Accent.Default.Color"
-            ],
             "Semantic.Components.DiffViewer.Primary.Reveal.Fill": [
               "Semantic.Base.Accent.Default.Color"
             ],
@@ -47148,6 +47170,10 @@
             "Semantic.Components.DiffViewer.Primary.Written.Ground.Fill": [
               "Semantic.Base.Structural.PanelSurface.Color"
             ],
+            "Semantic.Components.DiffViewer.Primary.File.HeaderText.Fill.Default": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.DiffViewer.Primary.File.Container.HeightMode": [],
             "Semantic.Components.DiffViewer.Primary.File.Region.Header.FontSize": [
               "Semantic.Base.Typography.Control.FontSize"
             ],
@@ -58221,17 +58247,6 @@
             },
             "DiffViewer": {
               "Primary": {
-                "FileName": {
-                  "Fill": {
-                    "$type": "fill",
-                    "$value": [
-                      {
-                        "kind": "solid",
-                        "color": "{Semantic.Base.Accent.Default.Color}"
-                      }
-                    ]
-                  }
-                },
                 "Reveal": {
                   "Fill": {
                     "$type": "fill",
@@ -58400,6 +58415,25 @@
                   }
                 },
                 "File": {
+                  "HeaderText": {
+                    "Fill": {
+                      "Default": {
+                        "$type": "fill",
+                        "$value": [
+                          {
+                            "kind": "solid",
+                            "color": "{Semantic.Base.Accent.Default.Color}"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "Container": {
+                    "HeightMode": {
+                      "$type": "keyword",
+                      "$value": "Hug"
+                    }
+                  },
                   "Region": {
                     "Header": {
                       "FontSize": {
@@ -64805,9 +64839,6 @@
             "Semantic.Components.CodeViewer.Line.Ground.Fill": [
               "Semantic.Base.Structural.Surface.Color"
             ],
-            "Semantic.Components.DiffViewer.Primary.FileName.Fill": [
-              "Semantic.Base.Accent.Default.Color"
-            ],
             "Semantic.Components.DiffViewer.Primary.Reveal.Fill": [
               "Semantic.Base.Accent.Default.Color"
             ],
@@ -64862,6 +64893,10 @@
             "Semantic.Components.DiffViewer.Primary.Written.Ground.Fill": [
               "Semantic.Base.Structural.PanelSurface.Color"
             ],
+            "Semantic.Components.DiffViewer.Primary.File.HeaderText.Fill.Default": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.DiffViewer.Primary.File.Container.HeightMode": [],
             "Semantic.Components.DiffViewer.Primary.File.Region.Header.FontSize": [
               "Semantic.Base.Typography.Control.FontSize"
             ],
@@ -75571,17 +75606,6 @@
             },
             "DiffViewer": {
               "Primary": {
-                "FileName": {
-                  "Fill": {
-                    "$type": "fill",
-                    "$value": [
-                      {
-                        "kind": "solid",
-                        "color": "{Semantic.Base.Accent.Default.Color}"
-                      }
-                    ]
-                  }
-                },
                 "Reveal": {
                   "Fill": {
                     "$type": "fill",
@@ -75750,6 +75774,25 @@
                   }
                 },
                 "File": {
+                  "HeaderText": {
+                    "Fill": {
+                      "Default": {
+                        "$type": "fill",
+                        "$value": [
+                          {
+                            "kind": "solid",
+                            "color": "{Semantic.Base.Accent.Default.Color}"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "Container": {
+                    "HeightMode": {
+                      "$type": "keyword",
+                      "$value": "Hug"
+                    }
+                  },
                   "Region": {
                     "Header": {
                       "FontSize": {
@@ -82099,9 +82142,6 @@
             "Semantic.Components.CodeViewer.Line.Ground.Fill": [
               "Semantic.Base.Structural.Surface.Color"
             ],
-            "Semantic.Components.DiffViewer.Primary.FileName.Fill": [
-              "Semantic.Base.Accent.Default.Color"
-            ],
             "Semantic.Components.DiffViewer.Primary.Reveal.Fill": [
               "Semantic.Base.Accent.Default.Color"
             ],
@@ -82156,6 +82196,10 @@
             "Semantic.Components.DiffViewer.Primary.Written.Ground.Fill": [
               "Semantic.Base.Structural.PanelSurface.Color"
             ],
+            "Semantic.Components.DiffViewer.Primary.File.HeaderText.Fill.Default": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.DiffViewer.Primary.File.Container.HeightMode": [],
             "Semantic.Components.DiffViewer.Primary.File.Region.Header.FontSize": [
               "Semantic.Base.Typography.Control.FontSize"
             ],
@@ -92863,17 +92907,6 @@
             },
             "DiffViewer": {
               "Primary": {
-                "FileName": {
-                  "Fill": {
-                    "$type": "fill",
-                    "$value": [
-                      {
-                        "kind": "solid",
-                        "color": "{Semantic.Base.Accent.Default.Color}"
-                      }
-                    ]
-                  }
-                },
                 "Reveal": {
                   "Fill": {
                     "$type": "fill",
@@ -93042,6 +93075,25 @@
                   }
                 },
                 "File": {
+                  "HeaderText": {
+                    "Fill": {
+                      "Default": {
+                        "$type": "fill",
+                        "$value": [
+                          {
+                            "kind": "solid",
+                            "color": "{Semantic.Base.Accent.Default.Color}"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "Container": {
+                    "HeightMode": {
+                      "$type": "keyword",
+                      "$value": "Hug"
+                    }
+                  },
                   "Region": {
                     "Header": {
                       "FontSize": {
@@ -99391,9 +99443,6 @@
             "Semantic.Components.CodeViewer.Line.Ground.Fill": [
               "Semantic.Base.Structural.Surface.Color"
             ],
-            "Semantic.Components.DiffViewer.Primary.FileName.Fill": [
-              "Semantic.Base.Accent.Default.Color"
-            ],
             "Semantic.Components.DiffViewer.Primary.Reveal.Fill": [
               "Semantic.Base.Accent.Default.Color"
             ],
@@ -99448,6 +99497,10 @@
             "Semantic.Components.DiffViewer.Primary.Written.Ground.Fill": [
               "Semantic.Base.Structural.PanelSurface.Color"
             ],
+            "Semantic.Components.DiffViewer.Primary.File.HeaderText.Fill.Default": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.DiffViewer.Primary.File.Container.HeightMode": [],
             "Semantic.Components.DiffViewer.Primary.File.Region.Header.FontSize": [
               "Semantic.Base.Typography.Control.FontSize"
             ],
@@ -110187,17 +110240,6 @@
             },
             "DiffViewer": {
               "Primary": {
-                "FileName": {
-                  "Fill": {
-                    "$type": "fill",
-                    "$value": [
-                      {
-                        "kind": "solid",
-                        "color": "{Semantic.Base.Accent.Default.Color}"
-                      }
-                    ]
-                  }
-                },
                 "Reveal": {
                   "Fill": {
                     "$type": "fill",
@@ -110366,6 +110408,25 @@
                   }
                 },
                 "File": {
+                  "HeaderText": {
+                    "Fill": {
+                      "Default": {
+                        "$type": "fill",
+                        "$value": [
+                          {
+                            "kind": "solid",
+                            "color": "{Semantic.Base.Accent.Default.Color}"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "Container": {
+                    "HeightMode": {
+                      "$type": "keyword",
+                      "$value": "Hug"
+                    }
+                  },
                   "Region": {
                     "Header": {
                       "FontSize": {
@@ -116731,9 +116792,6 @@
             "Semantic.Components.CodeViewer.Line.Ground.Fill": [
               "Semantic.Base.Structural.Surface.Color"
             ],
-            "Semantic.Components.DiffViewer.Primary.FileName.Fill": [
-              "Semantic.Base.Accent.Default.Color"
-            ],
             "Semantic.Components.DiffViewer.Primary.Reveal.Fill": [
               "Semantic.Base.Accent.Default.Color"
             ],
@@ -116788,6 +116846,10 @@
             "Semantic.Components.DiffViewer.Primary.Written.Ground.Fill": [
               "Semantic.Base.Structural.PanelSurface.Color"
             ],
+            "Semantic.Components.DiffViewer.Primary.File.HeaderText.Fill.Default": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.DiffViewer.Primary.File.Container.HeightMode": [],
             "Semantic.Components.DiffViewer.Primary.File.Region.Header.FontSize": [
               "Semantic.Base.Typography.Control.FontSize"
             ],
@@ -128412,17 +128474,6 @@
             },
             "DiffViewer": {
               "Primary": {
-                "FileName": {
-                  "Fill": {
-                    "$type": "fill",
-                    "$value": [
-                      {
-                        "kind": "solid",
-                        "color": "{Semantic.Base.Accent.Default.Color}"
-                      }
-                    ]
-                  }
-                },
                 "Reveal": {
                   "Fill": {
                     "$type": "fill",
@@ -128591,6 +128642,25 @@
                   }
                 },
                 "File": {
+                  "HeaderText": {
+                    "Fill": {
+                      "Default": {
+                        "$type": "fill",
+                        "$value": [
+                          {
+                            "kind": "solid",
+                            "color": "{Semantic.Base.Accent.Default.Color}"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "Container": {
+                    "HeightMode": {
+                      "$type": "keyword",
+                      "$value": "Hug"
+                    }
+                  },
                   "Region": {
                     "Header": {
                       "FontSize": {
@@ -134819,9 +134889,6 @@
             "Semantic.Components.CodeViewer.Line.Ground.Fill": [
               "Semantic.Base.Structural.Surface.Color"
             ],
-            "Semantic.Components.DiffViewer.Primary.FileName.Fill": [
-              "Semantic.Base.Accent.Default.Color"
-            ],
             "Semantic.Components.DiffViewer.Primary.Reveal.Fill": [
               "Semantic.Base.Accent.Default.Color"
             ],
@@ -134876,6 +134943,10 @@
             "Semantic.Components.DiffViewer.Primary.Written.Ground.Fill": [
               "Semantic.Base.Structural.PanelSurface.Color"
             ],
+            "Semantic.Components.DiffViewer.Primary.File.HeaderText.Fill.Default": [
+              "Semantic.Base.Accent.Default.Color"
+            ],
+            "Semantic.Components.DiffViewer.Primary.File.Container.HeightMode": [],
             "Semantic.Components.DiffViewer.Primary.File.Region.Header.FontSize": [
               "Semantic.Base.Typography.Control.FontSize"
             ],
@@ -141028,7 +141099,7 @@
           "owner": "ListItem",
           "variant": "Base"
         },
-        "target": ":is(.list-item-indicator,.list-item-room,.list-item-room-plain)",
+        "target": ".list-item-indicator",
         "cssProperty": "width",
         "local": "--bind-ListItem-Indicator-Width"
       },
@@ -158588,7 +158659,7 @@
           "owner": "CodeViewer",
           "variant": "Primary"
         },
-        "target": ".code-viewer-match[data-variant=Primary]",
+        "target": ":is(.code-viewer-single-match:is([data-variant=Primary],[data-variant=Line]),.code-viewer-match:is([data-variant=Primary],[data-variant=Line]))",
         "cssProperty": "background",
         "local": "--bind-CodeViewer-Match-Fill"
       },
@@ -158608,7 +158679,7 @@
           "owner": "CodeViewer",
           "variant": "Primary"
         },
-        "target": ".code-viewer-match[data-variant=Primary]",
+        "target": ":is(.code-viewer-single-match:is([data-variant=Primary],[data-variant=Line]),.code-viewer-match:is([data-variant=Primary],[data-variant=Line]))",
         "cssProperty": "outlineColor",
         "local": "--bind-CodeViewer-MatchOutline-Fill"
       },
@@ -158628,7 +158699,7 @@
           "owner": "CodeViewer",
           "variant": "Primary"
         },
-        "target": ".code-viewer-match[data-variant=Primary]",
+        "target": ":is(.code-viewer-single-match:is([data-variant=Primary],[data-variant=Line]),.code-viewer-match:is([data-variant=Primary],[data-variant=Line]))",
         "cssProperty": "outlineWidth",
         "local": "--bind-CodeViewer-CurrentHit-Width"
       },
@@ -158746,26 +158817,6 @@
         },
         "target": "",
         "cssProperty": ""
-      },
-      {
-        "key": "Semantic.Components.DiffViewer.Primary.FileName.Fill",
-        "owner": "DiffViewer",
-        "variant": "Primary",
-        "part": "FileName",
-        "property": "Fill",
-        "state": "",
-        "alias": "",
-        "recipe": "Solid(Base.Accent.Default.Color)",
-        "type": "fill",
-        "role": "Text",
-        "origin": "own",
-        "by": {
-          "owner": "DiffViewer",
-          "variant": "Primary"
-        },
-        "target": ".diff-viewer-file-name",
-        "cssProperty": "color",
-        "local": "--bind-DiffViewer-FileName-Fill"
       },
       {
         "key": "Semantic.Components.DiffViewer.Primary.Reveal.Fill",
@@ -158900,7 +158951,7 @@
           "owner": "DiffViewer",
           "variant": "Primary"
         },
-        "target": ".diff-viewer-line",
+        "target": ":is(.diff-viewer-ruler-line,.diff-viewer-line,.diff-viewer-hit-line)",
         "cssProperty": "background",
         "local": "--bind-DiffViewer-Line-Fill-Added"
       },
@@ -158920,7 +158971,7 @@
           "owner": "DiffViewer",
           "variant": "Primary"
         },
-        "target": ".diff-viewer-line",
+        "target": ":is(.diff-viewer-ruler-line,.diff-viewer-line,.diff-viewer-hit-line)",
         "cssProperty": "background",
         "local": "--bind-DiffViewer-Line-Fill-Removed"
       },
@@ -158940,7 +158991,7 @@
           "owner": "DiffViewer",
           "variant": "Primary"
         },
-        "target": ".diff-viewer-mark",
+        "target": ":is(.diff-viewer-ruler-mark,.diff-viewer-mark,.diff-viewer-hit-mark)",
         "cssProperty": "color",
         "local": "--bind-DiffViewer-Mark-Fill-Added"
       },
@@ -158960,7 +159011,7 @@
           "owner": "DiffViewer",
           "variant": "Primary"
         },
-        "target": ".diff-viewer-mark",
+        "target": ":is(.diff-viewer-ruler-mark,.diff-viewer-mark,.diff-viewer-hit-mark)",
         "cssProperty": "color",
         "local": "--bind-DiffViewer-Mark-Fill-Removed"
       },
@@ -158980,7 +159031,7 @@
           "owner": "DiffViewer",
           "variant": "Primary"
         },
-        "target": ".diff-viewer-mark",
+        "target": ":is(.diff-viewer-ruler-mark,.diff-viewer-mark,.diff-viewer-hit-mark)",
         "cssProperty": "paddingInlineStart",
         "local": "--bind-DiffViewer-Mark-PaddingInline"
       },
@@ -159000,7 +159051,7 @@
           "owner": "DiffViewer",
           "variant": "Primary"
         },
-        "target": ".diff-viewer-line-number",
+        "target": ":is(.diff-viewer-ruler-line-number,.diff-viewer-line-number,.diff-viewer-hit-line-number)",
         "cssProperty": "color",
         "local": "--bind-DiffViewer-LineNumber-Fill"
       },
@@ -159019,7 +159070,7 @@
           "owner": "DiffViewer",
           "variant": "Primary"
         },
-        "target": ".diff-viewer-line-number",
+        "target": ":is(.diff-viewer-ruler-line-number,.diff-viewer-line-number,.diff-viewer-hit-line-number)",
         "cssProperty": "paddingInline",
         "local": "--bind-DiffViewer-LineNumber-PaddingInline"
       },
@@ -159156,6 +159207,47 @@
         },
         "from": "Semantic.Components.CodeViewer.Line.Ground.Fill",
         "input": "CodeViewer.Line.Ground.Fill",
+        "target": "",
+        "cssProperty": ""
+      },
+      {
+        "key": "Semantic.Components.DiffViewer.Primary.File.HeaderText.Fill.Default",
+        "owner": "DiffViewer",
+        "variant": "Primary",
+        "part": "File.HeaderText",
+        "property": "Fill",
+        "state": "Default",
+        "alias": "",
+        "recipe": "Solid(Base.Accent.Default.Color)",
+        "type": "fill",
+        "role": "Text",
+        "origin": "use",
+        "by": {
+          "owner": "AccordionItem",
+          "variant": "Primary"
+        },
+        "from": "Semantic.Components.AccordionItem.Primary.HeaderText.Fill",
+        "input": "AccordionItem.Primary.HeaderText.Fill",
+        "target": "",
+        "cssProperty": "color"
+      },
+      {
+        "key": "Semantic.Components.DiffViewer.Primary.File.Container.HeightMode",
+        "owner": "DiffViewer",
+        "variant": "Primary",
+        "part": "File.Container",
+        "property": "HeightMode",
+        "state": "",
+        "alias": "",
+        "recipe": "Value.Hug",
+        "type": "keyword",
+        "origin": "use",
+        "by": {
+          "owner": "Frame",
+          "variant": "Base"
+        },
+        "from": "Semantic.Components.AccordionItem.Primary.Container.HeightMode",
+        "input": "AccordionItem.Primary.Container.HeightMode",
         "target": "",
         "cssProperty": ""
       },
@@ -159556,7 +159648,7 @@
           "owner": "DiffViewer",
           "variant": "Split"
         },
-        "target": ".diff-viewer-placeholder[data-variant=Split]",
+        "target": ":is(.diff-viewer-ruler-placeholder[data-variant=Split],.diff-viewer-placeholder[data-variant=Split])",
         "cssProperty": "background",
         "local": "--bind-DiffViewer-Placeholder-Fill"
       },

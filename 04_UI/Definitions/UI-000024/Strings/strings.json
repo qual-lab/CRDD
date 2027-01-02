@@ -703,6 +703,44 @@
   "draft": "差分を取得できません。",
   "description": "比べる内容を取得できないとき"
  },
+ "DiffViewer.ShowFile": {
+  "draft": "{path} の差分を表示",
+  "description": "まだ描いていないファイルの差分を、その場に描く操作の読み上げ名",
+  "parameters": {
+   "path": {
+    "type": "text",
+    "example": "src/view/Table.tsx"
+   }
+  }
+ },
+ "DiffViewer.ShowRest": {
+  "draft": "{line} 行目からの続きを表示（{path}）",
+  "description": "長い差分の、まだ描いていない続きを、その場に描く操作の読み上げ名。行の番号で、どこの続きかを区別する。番号は変更後のもので、変更後の行がない所だけ変更前のもの",
+  "parameters": {
+   "path": {
+    "type": "text",
+    "example": "src/app.ts"
+   },
+   "line": {
+    "type": "number",
+    "example": "65"
+   }
+  }
+ },
+ "DiffViewer.Match": {
+  "draft": "一致した行（{current} / {total} 件）",
+  "description": "検索でいま見ている行の読み上げ名",
+  "parameters": {
+   "current": {
+    "type": "number",
+    "example": "3"
+   },
+   "total": {
+    "type": "number",
+    "example": "12"
+   }
+  }
+ },
  "DiffViewer.Reveal": {
   "draft": "一覧で表示",
   "description": "差分のファイルを、一覧の中で示す操作"

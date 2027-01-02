@@ -184,7 +184,7 @@ describe("確認と通知の操作", {
     assert.notEqual(await t.run<string>("h.focus()"), "（なし）");
     // 解除は、ステージ済みの一覧で選んでから行う。狭い幅では、選ぶと詳細へ進むので戻る。
     const n = await opened(screen, `${whole}&state=tree`, design, 390);
-    await n.act("press", "M変更変更render.ts");
+    await n.act("press", "M変更render.ts");
     await n.act("press", "一覧へ戻る");
     await n.act("press", "− ステージ解除");
     assert.match(await n.asked(), /^ステージを解除しますか？/);

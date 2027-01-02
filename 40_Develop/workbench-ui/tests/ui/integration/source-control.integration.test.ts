@@ -184,6 +184,18 @@ test("検索で隠れた選択は、残したまま操作の対象から外し�
   s.act("handleFiles", "changes", "stage");
   assert.deepEqual([s.sent, s.state.request], [[], undefined]);
 });
+test("改行を含むパスを選んでも、同じ文字を含む別のファイルを対象にしない", () => {
+  const s = opened(),
+    { model } = s.world,
+    named = ["a", "b", "a\nb"].map((path) => ({ ...model.changes[0], path }));
+  s.world.model = { ...model, index: [], changes: named, review: named };
+  s.act("chooseFile", "changes", "a\nb", plain);
+  assert.deepEqual(paths(s.get("selectedFiles")), ["a\nb"]);
+  s.act("handleFiles", "changes", "discard");
+  assert.deepEqual(s.state.request.args.paths, ["a\nb"]);
+  s.state.chosenReviews = { group: "review", ids: ["a\nb"] };
+  assert.deepEqual(paths(s.get("reviewFiles")), ["a\nb"]);
+});
 test("コミットの対象は、選択ではなくステージ済みの全体になる", () => {
   const s = opened(),
     whole = paths(s.world.model.index);

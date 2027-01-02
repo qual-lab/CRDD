@@ -129,12 +129,17 @@ export type Root = {
   "data-sized"?: true;
   "data-transform"?: true;
   "data-motion"?: true;
+  /** 標準が一色の塗りのうち、この指定が層を決めた局所変数の名前（空白区切り）。層を描く規則の条件にする。
+   *  style の中身を条件にすると、どの要素の style が変わっても、ブラウザーが中の全要素を計算し直すため、別の属性で示す。 */
+  "data-layers"?: string | undefined;
   /** 置いた側が指定した分。部品の構成が根へ直に書いた値より優先する。 */
   chosen?: Omit<Root, "chosen"> | undefined;
 };
 type Applied = {
   /** 部品の根へ付ける局所変数。指定がなければ undefined。寸法を持つ根には root を使う。 */
   style: CSSProperties | undefined;
+  /** 局所変数と、その目印だけの属性。根ではないが局所変数を持つ要素に使う。 */
+  own: Root | undefined;
   /** 部品の根へ付ける属性。局所変数に加え、寸法（大きさの方式・固定寸法・上限・下限）・置き方・変形を渡す。extra は部品が計算する配置だけに使う。 */
   root: (extra?: CSSProperties) => Root;
   /** 部位の data 属性（標準値を含む）。 */
@@ -238,7 +243,8 @@ export function apply(
   if (ready) return ready;
   const { node, chosen, effective, present, stated } = e,
     defined = node.a,
-    style: Record<string, string> = {};
+    style: Record<string, string> = {},
+    added = new Set<string>();
   const how = (path: string) => drawn(owner, variant, path);
   const local = (path: string) =>
     how(path)?.startsWith("--") ? how(path) : undefined;
@@ -272,13 +278,17 @@ export function apply(
     if (stacked || stacks[name])
       for (const [p, layer] of Object.entries(planesCSS(value, deep)))
         style[`${own}-${p}`] = layer;
-    if (stacked && !stacks[name])
-      for (const s of defined[path]?.s ?? [])
-        style[`${name}-${s}-image`] ??= "none";
+    if (!stacked || stacks[name]) continue;
+    added.add(own);
+    for (const s of defined[path]?.s ?? []) {
+      style[`${name}-${s}-image`] ??= "none";
+      added.add(`${name}-${s}`);
+    }
   }
   const inline = Object.keys(style).length
-    ? (style as CSSProperties)
-    : undefined;
+      ? (style as CSSProperties)
+      : undefined,
+    layers = added.size ? { "data-layers": [...added].join(" ") } : undefined;
   const asked = (path: string) =>
     Object.keys(chosen).some((k) => k === path || k.startsWith(`${path}.`));
   /** 指定された分だけを作るとき。 */
@@ -351,7 +361,7 @@ export function apply(
     narrowed = only;
     try {
       // style は常に持ち、利用側が転送した style が根に残らないようにする。
-      const out: Root = { style: undefined },
+      const out: Root = { style: undefined, ...(only ? undefined : layers) },
         sized: Record<string, string> = {};
       for (const [side, logical] of [
         ["Width", "InlineSize"],
@@ -471,6 +481,7 @@ export function apply(
     placed = new WeakMap<object, Map<string, unknown>>();
   const result: Applied = {
     style: inline,
+    own: inline && { style: inline, ...layers },
     root,
     data: (part) => {
       let made = marked.get(part);

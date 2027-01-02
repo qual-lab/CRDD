@@ -138,7 +138,7 @@ function follow(el: HTMLElement) {
     asked: (() => void) | undefined,
     was = "";
   const show = (route: "None" | "Overlay" | "Base", reason?: Reason) => {
-    el.dataset.material = route;
+    if (el.dataset.material !== route) el.dataset.material = route;
     if (reason) el.dataset.materialReason = reason;
     else delete el.dataset.materialReason;
   };
@@ -283,7 +283,8 @@ function follow(el: HTMLElement) {
     },
   };
 }
-/** 面に質感を付ける。要素は作らない。面の要素の後に置く。 */
+/** 面に質感を付ける。要素は作らない。面の要素の後に置く。
+ *  置いた要素には、初めから data-material="None" を書いておく。多くの面を一度に置いたとき、面ごとに書いて読むと、そのたびに様式の計算がやり直しになる。 */
 export function Material({
   at,
 }: {

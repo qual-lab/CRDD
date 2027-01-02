@@ -11732,6 +11732,62 @@
       "mandatoryByDefault": true
     },
     {
+      "id": "design-system-builder:system:late",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/system/late.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "design-system-builder",
+        "late"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "contents_created_near_view_and_kept",
+        "one_observer_per_scroll_area",
+        "observer_absent_after_completion_or_removal",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:fold",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/fold.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "fold"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": ["folded_text_keeps_length_and_positions"],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "design-system-builder:unit:kept",
+      "owner": "design-system-builder",
+      "path": "40_Develop/design-system-builder/tests/unit/kept.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "design-system-builder",
+        "kept"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "unchanged_list_items_reused"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
       "id": "design-system-builder:unit:focus",
       "owner": "design-system-builder",
       "path": "40_Develop/design-system-builder/tests/unit/focus.contract.test.ts",
@@ -12452,6 +12508,35 @@
       "humanInput": false,
       "postconditions": [
         "stacked_bar_keeps_value_positions_and_every_nonzero_series",
+        "browser_process_tree_absent",
+        "browser_profile_absent"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
+      "id": "workbench-ui:system:ui-diff",
+      "owner": "workbench-ui",
+      "path": "40_Develop/workbench-ui/tests/ui/system/diff.system.test.ts",
+      "level": "system",
+      "kind": "integration",
+      "semanticTags": [
+        "workbench-ui",
+        "diff"
+      ],
+      "environment": "fixed_system_runtime",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "diff_bodies_created_only_near_view_and_kept",
+        "moves_reach_bodies_not_created_yet",
+        "view_position_kept_when_bodies_appear",
+        "replaced_contents_shown_under_same_name",
+        "search_covers_closed_and_uncreated_bodies_in_same_order",
+        "search_result_absent_after_word_or_files_change",
+        "copied_text_equals_source_diff_without_creating_bodies",
+        "uncreated_bodies_reachable_by_keys_and_named_action",
+        "focusable_scroll_regions_named",
+        "observer_absent_after_deselection",
         "browser_process_tree_absent",
         "browser_profile_absent"
       ],

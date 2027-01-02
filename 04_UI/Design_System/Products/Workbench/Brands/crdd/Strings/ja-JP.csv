@@ -296,11 +296,20 @@ CMP-000074 MarkdownViewer Listing props.label（readable かつ 「raw」でな�
 "Standard.CodeViewer.Failure","UI-000024","内容を取得できません。","","未翻訳（仮文言）","ファイルの内容を取得できないとき","","CMP-000072 CodeViewer State props.message（「variant が ""Line""」でない、かつ 「shown」でない、かつ code が null）"
 "Standard.CodeViewer.Empty","UI-000024","内容がありません（空のファイル）。","","未翻訳（仮文言）","取得でき、中身が空のファイルだったとき","","CMP-000072 CodeViewer State props.message（「variant が ""Line""」でない、かつ 「shown」でない、かつ 「code が null」でない）"
 "Standard.DiffViewer.Label","UI-000024","差分","","未翻訳（仮文言）","変更前後の比較の読み上げ名","","CMP-000073 DiffViewer label の既定値"
-"Standard.DiffViewer.Removed","UI-000024","削除","","未翻訳（仮文言）","差分で消えた行の読み上げ。項目を消す操作や、消えたファイルの状態ではない","","CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty」でない、かつ cell.change が ""Removed""）"
-"Standard.DiffViewer.Added","UI-000024","追加","","未翻訳（仮文言）","差分で増えた行の読み上げ。項目を加える操作や、増えたファイルの状態ではない","","CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty」でない、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）"
+"Standard.DiffViewer.Removed","UI-000024","削除","","未翻訳（仮文言）","差分で消えた行の読み上げ。項目を消す操作や、消えたファイルの状態ではない","","CMP-000073 DiffViewer RulerMark props.label（「trouble がある」でない、かつ entry.file.parted、かつ 「cell.empty」でない、かつ cell.change が ""Removed""）
+CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty または cell.hit がある」でない、かつ cell.change が ""Removed""）
+CMP-000073 DiffViewer HitMark props.label（「trouble がある」でない、かつ cell.hit がある、かつ cell.change が ""Removed""）"
+"Standard.DiffViewer.Added","UI-000024","追加","","未翻訳（仮文言）","差分で増えた行の読み上げ。項目を加える操作や、増えたファイルの状態ではない","","CMP-000073 DiffViewer RulerMark props.label（「trouble がある」でない、かつ entry.file.parted、かつ 「cell.empty」でない、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）
+CMP-000073 DiffViewer Mark props.label（「trouble がある」でない、かつ 「cell.empty または cell.hit がある」でない、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）
+CMP-000073 DiffViewer HitMark props.label（「trouble がある」でない、かつ cell.hit がある、かつ 「cell.change が ""Removed""」でない、かつ cell.change が ""Added""）"
 "Standard.DiffViewer.Unselected","UI-000024","比較するファイルを選択してください。","","未翻訳（仮文言）","比べるファイルを選んでいないとき","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ 「trouble が ""Error""」でない、かつ 「trouble が ""Empty""」でない）"
 "Standard.DiffViewer.Empty","UI-000024","差分はありません。","","未翻訳（仮文言）","比べた結果、違いがなかったとき。一覧に変更がない場合とは違う","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ 「trouble が ""Error""」でない、かつ trouble が ""Empty""）"
 "Standard.DiffViewer.Failure","UI-000024","差分を取得できません。","","未翻訳（仮文言）","比べる内容を取得できないとき","","CMP-000073 DiffViewer State message value（trouble がある、かつ 「message がある」でない、かつ trouble が ""Error""）"
+"Standard.DiffViewer.ShowFile","UI-000024","{path} の差分を表示","","未翻訳（仮文言）","まだ描いていないファイルの差分を、その場に描く操作の読み上げ名","{path} text 例 src/view/Table.tsx","CMP-000073 DiffViewer Patch props.reserveLabel（「trouble がある」でない）"
+"Standard.DiffViewer.ShowRest","UI-000024","{line} 行目からの続きを表示（{path}）","","未翻訳（仮文言）","長い差分の、まだ描いていない続きを、その場に描く操作の読み上げ名。行の番号で、どこの続きかを区別する。番号は変更後のもので、変更後の行がない所だけ変更前のもの","{path} text 例 src/app.ts
+{line} number 例 65","CMP-000073 DiffViewer Piece props.reserveLabel（「trouble がある」でない）"
+"Standard.DiffViewer.Match","UI-000024","一致した行（{current} / {total} 件）","","未翻訳（仮文言）","検索でいま見ている行の読み上げ名","{current} number 例 3
+{total} number 例 12","CMP-000073 DiffViewer HitLine props.label（「trouble がある」でない、かつ cell.hit がある）"
 "Standard.DiffViewer.Reveal","UI-000024","一覧で表示","","未翻訳（仮文言）","差分のファイルを、一覧の中で示す操作","","CMP-000073 DiffViewer Reveal value（「trouble がある」でない、かつ reveal がある）"
 "Standard.DiffViewer.RevealFile","UI-000024","{path} を一覧で表示","","未翻訳（仮文言）","差分のファイルを一覧の中で示す操作の読み上げ名","{path} text 例 src/view/Table.tsx","CMP-000073 DiffViewer Reveal props.label（「trouble がある」でない、かつ reveal がある）"
 "Standard.DiffViewer.FileDiff","UI-000024","{path} の差分","","未翻訳（仮文言）","一つのファイルの差分の読み上げ名","{path} text 例 src/view/Table.tsx","CMP-000073 DiffViewer Patch props.label（「trouble がある」でない）"
@@ -559,6 +568,35 @@ SCR-000021 ソース管理 LogBandCount value（shown かつ log）"
 "Workbench.SourceControl.Diff.Expansion","UI-000021","変更ファイルの開閉","","未翻訳（仮文言）","差分のファイルをまとめて開閉する操作の組の名前","","SCR-000021 ソース管理 TreeExpansion props.label（shown かつ page が ""tree""）
 SCR-000021 ソース管理 ReviewExpansion props.label（shown かつ page が ""review"" かつ model.base がある）
 SCR-000021 ソース管理 LogExpansion props.label（shown かつ log）"
+"Workbench.SourceControl.Diff.Find","UI-000021","差分の本文を検索","","未翻訳（仮文言）","選んだ全ファイルの差分の本文から語を探す操作と、その欄の名前。ファイル名の絞り込みや、ブラウザーの検索とは違う","","SCR-000021 ソース管理 TreeSeek props.label（shown かつ page が ""tree""）
+SCR-000021 ソース管理 TreeFinder props.label（shown かつ page が ""tree""、かつ seeking）
+SCR-000021 ソース管理 TreeTerm props.label（shown かつ page が ""tree""、かつ seeking）
+SCR-000021 ソース管理 ReviewSeek props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 ReviewFinder props.label（shown かつ page が ""review"" かつ model.base がある、かつ seeking）
+SCR-000021 ソース管理 ReviewTerm props.label（shown かつ page が ""review"" かつ model.base がある、かつ seeking）
+SCR-000021 ソース管理 LogSeek props.label（shown かつ log）
+SCR-000021 ソース管理 LogFinder props.label（shown かつ log、かつ seeking）
+SCR-000021 ソース管理 LogTerm props.label（shown かつ log、かつ seeking）"
+"Workbench.SourceControl.Diff.Found","UI-000021","{total} 件","","未翻訳（仮文言）","差分の本文の検索で見つかった数。まだどの一致にも移っていないとき","{total} number 例 20","SCR-000021 ソース管理 TreeFound value（shown かつ page が ""tree""、かつ seeking、かつ sought がある かつ diff.query が sought、かつ diff.matches、かつ 「diff.current」でない）
+SCR-000021 ソース管理 ReviewFound value（shown かつ page が ""review"" かつ model.base がある、かつ seeking、かつ sought がある かつ diff.query が sought、かつ diff.matches、かつ 「diff.current」でない）
+SCR-000021 ソース管理 LogFound value（shown かつ log、かつ seeking、かつ sought がある かつ diff.query が sought、かつ diff.matches、かつ 「diff.current」でない）"
+"Workbench.SourceControl.Diff.ToFound","UI-000021","一致した行へ移る","","未翻訳（仮文言）","検索でいま見ている行へ、焦点を移す操作","","SCR-000021 ソース管理 TreeToFound props.label（shown かつ page が ""tree""、かつ seeking）
+SCR-000021 ソース管理 ReviewToFound props.label（shown かつ page が ""review"" かつ model.base がある、かつ seeking）
+SCR-000021 ソース管理 LogToFound props.label（shown かつ log、かつ seeking）"
+"Workbench.SourceControl.Diff.EndFind","UI-000021","検索を終える","","未翻訳（仮文言）","差分の本文の検索欄を閉じる操作","","SCR-000021 ソース管理 TreeEndSeek props.label（shown かつ page が ""tree""、かつ seeking）
+SCR-000021 ソース管理 ReviewEndSeek props.label（shown かつ page が ""review"" かつ model.base がある、かつ seeking）
+SCR-000021 ソース管理 LogEndSeek props.label（shown かつ log、かつ seeking）"
+"Workbench.SourceControl.Diff.Copy","UI-000021","差分をコピー","","未翻訳（仮文言）","選んだ全ファイルの差分を、記号付きの文にして写す操作","","SCR-000021 ソース管理 TreeCopy props.label（shown かつ page が ""tree""）
+SCR-000021 ソース管理 ReviewCopy props.label（shown かつ page が ""review"" かつ model.base がある）
+SCR-000021 ソース管理 LogCopy props.label（shown かつ log）"
+"Workbench.SourceControl.Diff.CopyFile","UI-000021","{path} の差分をコピー","","未翻訳（仮文言）","一つのファイルの差分だけを写す操作","{path} text 例 src/view/Table.tsx","SCR-000021 ソース管理 TreeCopyFile props.label（shown かつ page が ""tree""、かつ 「diff.files が 1」でない、かつ diff.path がある）
+SCR-000021 ソース管理 ReviewCopyFile props.label（shown かつ page が ""review"" かつ model.base がある、かつ 「diff.files が 1」でない、かつ diff.path がある）
+SCR-000021 ソース管理 LogCopyFile props.label（shown かつ log、かつ 「diff.files が 1」でない、かつ diff.path がある）"
+"Workbench.SourceControl.Diff.CopyCurrent","UI-000021","いま見ているファイルの差分をコピー","","未翻訳（仮文言）","一つのファイルの差分だけを写す操作。どのファイルもまだ選んでいないとき","","SCR-000021 ソース管理 TreeCopyFile props.label（shown かつ page が ""tree""、かつ 「diff.files が 1」でない、かつ 「diff.path がある」でない）
+SCR-000021 ソース管理 ReviewCopyFile props.label（shown かつ page が ""review"" かつ model.base がある、かつ 「diff.files が 1」でない、かつ 「diff.path がある」でない）
+SCR-000021 ソース管理 LogCopyFile props.label（shown かつ log、かつ 「diff.files が 1」でない、かつ 「diff.path がある」でない）"
+"Workbench.SourceControl.Diff.Copied","UI-000021","差分をコピーしました","","未翻訳（仮文言）","差分を写せたことの知らせ","","SCR-000021 ソース管理 tellCopied"
+"Workbench.SourceControl.Diff.NotCopied","UI-000021","差分をコピーできませんでした。クリップボードの利用が、ブラウザーで許可されているかを確かめてください。","","未翻訳（仮文言）","差分を写せなかったことの知らせ","","SCR-000021 ソース管理 tellCopied"
 "Workbench.SourceControl.Diff.PreviousFile","UI-000021","前のファイル","","未翻訳（仮文言）","差分の中で、一つ前のファイルへ移る操作","","SCR-000021 ソース管理 TreePreviousFile props.label（shown かつ page が ""tree""）
 SCR-000021 ソース管理 ReviewPreviousFile props.label（shown かつ page が ""review"" かつ model.base がある）
 SCR-000021 ソース管理 LogPreviousFile props.label（shown かつ log）"
@@ -968,10 +1006,22 @@ SCR-000029 ファイル ContentsArea props.label（model.status が ""Ready""、
 "Workbench.Files.Find","UI-000021","本文を検索","","未翻訳（仮文言）","開いているファイルの中の検索欄","","SCR-000029 ファイル Find props.label（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない）
 SCR-000029 ファイル Find props.placeholder（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない）"
 "Workbench.Files.Matches","UI-000021","{current} / {total} 件","","未翻訳（仮文言）","本文検索の、現在の一致と全体の数","{current} number 例 1
-{total} number 例 3","SCR-000029 ファイル Matches value（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない、かつ find がある、かつ seen.matches）"
-"Workbench.Files.NoMatches","UI-000021","一致なし","","未翻訳（仮文言）","本文検索で一致がないとき","","SCR-000029 ファイル Matches value（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない、かつ find がある、かつ 「seen.matches」でない）"
-"Workbench.Files.FindPrevious","UI-000021","前の一致","","未翻訳（仮文言）","本文検索の、前の一致へ移る操作","","SCR-000029 ファイル FindPrevious props.label（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない、かつ seen.matches）"
-"Workbench.Files.FindNext","UI-000021","次の一致","","未翻訳（仮文言）","本文検索の、次の一致へ移る操作","","SCR-000029 ファイル FindNext props.label（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない、かつ seen.matches）"
+{total} number 例 3","SCR-000021 ソース管理 TreeFound value（shown かつ page が ""tree""、かつ seeking、かつ sought がある かつ diff.query が sought、かつ diff.matches、かつ diff.current）
+SCR-000021 ソース管理 ReviewFound value（shown かつ page が ""review"" かつ model.base がある、かつ seeking、かつ sought がある かつ diff.query が sought、かつ diff.matches、かつ diff.current）
+SCR-000021 ソース管理 LogFound value（shown かつ log、かつ seeking、かつ sought がある かつ diff.query が sought、かつ diff.matches、かつ diff.current）
+SCR-000029 ファイル Matches value（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない、かつ find がある、かつ seen.matches）"
+"Workbench.Files.NoMatches","UI-000021","一致なし","","未翻訳（仮文言）","本文検索で一致がないとき","","SCR-000021 ソース管理 TreeFound value（shown かつ page が ""tree""、かつ seeking、かつ sought がある かつ diff.query が sought、かつ 「diff.matches」でない）
+SCR-000021 ソース管理 ReviewFound value（shown かつ page が ""review"" かつ model.base がある、かつ seeking、かつ sought がある かつ diff.query が sought、かつ 「diff.matches」でない）
+SCR-000021 ソース管理 LogFound value（shown かつ log、かつ seeking、かつ sought がある かつ diff.query が sought、かつ 「diff.matches」でない）
+SCR-000029 ファイル Matches value（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない、かつ find がある、かつ 「seen.matches」でない）"
+"Workbench.Files.FindPrevious","UI-000021","前の一致","","未翻訳（仮文言）","本文検索の、前の一致へ移る操作","","SCR-000021 ソース管理 TreeFindPrevious props.label（shown かつ page が ""tree""、かつ seeking）
+SCR-000021 ソース管理 ReviewFindPrevious props.label（shown かつ page が ""review"" かつ model.base がある、かつ seeking）
+SCR-000021 ソース管理 LogFindPrevious props.label（shown かつ log、かつ seeking）
+SCR-000029 ファイル FindPrevious props.label（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない、かつ seen.matches）"
+"Workbench.Files.FindNext","UI-000021","次の一致","","未翻訳（仮文言）","本文検索の、次の一致へ移る操作","","SCR-000021 ソース管理 TreeFindNext props.label（shown かつ page が ""tree""、かつ seeking）
+SCR-000021 ソース管理 ReviewFindNext props.label（shown かつ page が ""review"" かつ model.base がある、かつ seeking）
+SCR-000021 ソース管理 LogFindNext props.label（shown かつ log、かつ seeking）
+SCR-000029 ファイル FindNext props.label（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ 「kind が ""Image""」でない、かつ seen.matches）"
 "Workbench.Files.ToChange","UI-000021","差分を見る","","未翻訳（仮文言）","開いているファイルの変更を、ソース管理で確かめる操作","","SCR-000029 ファイル ToChange value（model.status が ""Ready""、かつ doc.status が ""Ready""、かつ entry.state がある）"
 "Workbench.Files.VersionWithChange","UI-000021","{branch} · {head} に、確定していない変更を加えた内容です","","未翻訳（仮文言）","読んでいる内容の版。確定していない変更を含むとき","{branch} text 例 feature/ui-perf
 {head} text 例 e71bc28","SCR-000029 ファイル VersionText value（model.status が ""Ready""、かつ doc.status が ""Ready"" かつ path がある、かつ entry.state がある）"

@@ -1,5 +1,5 @@
 import {all,any,bind,call,choose,concat,equals,event,messages,nodes,not,present,raised,str,type Placed,type ScreenDefinition,type Str,type Test,type Value} from '@crdd/design'
-import type {Asked,Arranged,Child,ChildState,Command,Density,Destination,Exchange,FileAction,FileChange,FoldPart,Group,Kind,Listing,Model,Operation,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
+import type {Asked,Arranged,Child,ChildState,Command,CopyScope,Density,Destination,DiffPane,Exchange,FileAction,FileChange,FoldPart,Group,Kind,Listing,Model,Operation,Origin,RowList,Rule,RulePart,Selection,SourceControlMethods as Methods,SourceControlScope as Scope,TermPart} from '@ui/Workbench/screens/SCR-000021'
 import type {DiffViewerSummary} from '@ui/Standard/DiffViewer'
 import type {Press} from '@crdd/design/parts'
 /** 表示の並びと名前。切替の項目と、見本で選ぶ状態が、同じものを使う。 */
@@ -16,11 +16,25 @@ type Shown=Methods['view']
 const on=(...ids:readonly View[]):Test=>any(...ids.map(id=>equals('page',id)))
 /** Git の変更記号と Changed File Item の変更の種別の対応。意味の対応は画面が持ち、印と色は Changed File Item が持つ。 */
 const kinds={A:'Added',M:'Modified',D:'Deleted',R:'Renamed','?':'Untracked','!':'Conflicted',S:'Submodule'} as const satisfies Record<Kind,string>
-const linesOf=(files:readonly FileChange[],side:'before'|'after')=>files.reduce((n,f)=>n+f.lines.filter(l=>l[side]!==null).length,0)
 /** 追加・削除した行数。 */
-const changedLines=(files:readonly FileChange[])=>({added:linesOf(files,'after'),removed:linesOf(files,'before')})
+const changedLines=(files:readonly FileChange[])=>{
+ let added=0,removed=0
+ for(const f of files)for(const l of f.lines){
+  if(l.after!==null)added++
+  if(l.before!==null)removed++
+ }
+ return {added,removed}
+}
+/** 並びにある名前か。多くの行を調べる間、並びを探し直さない。 */
+const among=(list:readonly string[])=>{
+ const known=new Set(list)
+ return (x:string)=>known.has(x)
+}
 /** 一覧の行。選択は、検索で隠れていない行だけに示す。 */
-const rowsOf=({files,active}:Listing)=>files.map(f=>({path:f.path,kind:kinds[f.kind],lines:changedLines([f]),selected:active.includes(f.path)}))
+const rowsOf=({files,active}:Listing)=>{
+ const chosen=among(active)
+ return files.map(f=>({path:f.path,kind:kinds[f.kind],lines:changedLines([f]),selected:chosen(f.path)}))
+}
 /** 上下に並べた、相手の一覧。 */
 const beside={index:'changes',changes:'index',commits:'history',history:'commits'} as const satisfies Record<FoldPart,FoldPart>
 /** 行を一段で示せる、一覧の幅（px）。履歴は、作成者・日時・ハッシュの欄の分だけ広く要る。 */
@@ -32,7 +46,7 @@ const matches=(word:string,query:string)=>word.toLowerCase().includes(query.toLo
 const pathsOf=(files:readonly FileChange[])=>files.map(f=>f.path)
 /** 一覧の選択。どの行を選んだかは画面が持ち、検索で隠れた選択は残す。 */
 const scope=(picked:Selection,group:string,visible:readonly string[])=>{
- const ids=picked.group===group?picked.ids:[],active=ids.filter(id=>visible.includes(id))
+ const ids=picked.group===group?picked.ids:[],active=ids.filter(among(visible))
  return {active,hidden:ids.length-active.length}
 }
 const pick=(was:Selection,group:string,id:string,multi:boolean):Selection=>{
@@ -40,12 +54,12 @@ const pick=(was:Selection,group:string,id:string,multi:boolean):Selection=>{
  return {group,ids:ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]}
 }
 const bulk=(was:Selection,group:string,visible:readonly string[],all:boolean):Selection=>{
- const hidden=was.group===group?was.ids.filter(x=>!visible.includes(x)):[]
+ const shown=among(visible),hidden=was.group===group?was.ids.filter(x=>!shown(x)):[]
  return {group,ids:all?[...hidden,...visible]:hidden}
 }
 /** 起点（from）から to までの範囲選択。keep は、範囲の外にある今の選択を残すか。 */
 const rangeSelection=(was:Selection,group:string,ids:readonly string[],from:number,to:number,keep:boolean):Selection=>{
- const retained=was.group===group?was.ids.filter(id=>keep||!ids.includes(id)):[]
+ const listed=among(ids),retained=was.group===group?was.ids.filter(id=>keep||!listed(id)):[]
  return {group,ids:[...new Set([...retained,...ids.slice(Math.min(from,to),Math.max(from,to)+1)])]}
 }
 /** 一覧の一つ分。検索で隠れた選択は保ったまま、操作の対象（active）から外す。 */
@@ -219,17 +233,31 @@ const band=(side:string,title:Value):Placed=>frame(side+'Band',{...stack,Gap:'L2
   ...(side==='Review'?[]:[iconButton(side+'ReadFile','files',str('Workbench.SourceControl.Diff.ReadFile'),event('readFile'),{props:{disabled:not(present('readable'))}})])
  ])]),
  frame(side+'BandFiles',line,[text(side+'BandCount','BodySmall',str('Workbench.SourceControl.Diff.FileCount',{count:bind('diff.files')})),frame(side+'BandMoves',tight,[
+  iconButton(side+'Seek','search',str('Workbench.SourceControl.Diff.Find'),event('seekDiff',side),{props:{expanded:bind('seeking'),disabled:not(any('diff.files','seeking'))}}),
+  iconButton(side+'Copy','copy-diff',str('Workbench.SourceControl.Diff.Copy'),event('copyDiff',side,'All'),{props:{disabled:not('diff.files')}}),
+  // 一つだけを示しているときは、全体の写しと同じになる。
+  iconButton(side+'CopyFile','copy-file',choose(present('diff.path'),str('Workbench.SourceControl.Diff.CopyFile',{path:bind('diff.path')}),str('Workbench.SourceControl.Diff.CopyCurrent')),event('copyDiff',side,'File'),{props:{disabled:not(present('diff.path'))},when:not(equals('diff.files',1))}),
   {part:side+'Expansion',of:'ExpansionControl.Primary',props:{label:str('Workbench.SourceControl.Diff.Expansion'),onExpand:call(side+'Diff.expandAll'),onCollapse:call(side+'Diff.collapseAll'),canExpand:bind('diff.canExpand'),canCollapse:bind('diff.canCollapse')}},
   move(side,'PreviousFile',str('Workbench.SourceControl.Diff.PreviousFile'),'previous-file','previousFile','file',-1),
   move(side,'NextFile',str('Workbench.SourceControl.Diff.NextFile'),'next-file','nextFile','file',1),
   move(side,'PreviousChange',str('Workbench.SourceControl.Diff.PreviousChange'),'previous-change','previousChange','change',-1),
   move(side,'NextChange',str('Workbench.SourceControl.Diff.NextChange'),'next-change','nextChange','change',1)
- ])])
+ ])]),
+ // 差分の本文の検索。一覧のファイル名の絞り込みとは別に働く。
+ {part:side+'Finder',of:'@Region',when:bind('seeking'),props:{role:'Group',label:str('Workbench.SourceControl.Diff.Find'),onKey:event('leaveSeek',side,raised(0))},appearance:{Direction:'Horizontal',Align:'Center',Wrap:true,Gap:'Semantic.Base.Spacing.L2.Size',WidthMode:'Fill'},children:[
+  {part:side+'Term',of:'TextField.Search',props:{label:str('Workbench.SourceControl.Diff.Find'),value:bind('term'),onChange:event('seekTerm'),onKey:event('stepSeek',side,raised(0),raised(1))}},
+  // 件数は部品が数えた後に届く。いまの語の件数が届くまでは、前の語の件数も「一致なし」も示さない。
+  // 読み上げの知らせは、先に置いた欄の文が替わったときに届く。語がない間も、欄は残す。
+  text(side+'Found','BodySmall',choose(all(present('sought'),equals('diff.query',bind('sought'))),choose('diff.matches',choose('diff.current',str('Workbench.Files.Matches',{current:bind('diff.current'),total:bind('diff.matches')}),str('Workbench.SourceControl.Diff.Found',{total:bind('diff.matches')})),str('Workbench.Files.NoMatches')),''),{role:'Status'}),
+  ...([['Previous','previous-column',str('Workbench.Files.FindPrevious'),-1],['Next','next-column',str('Workbench.Files.FindNext'),1]] as const).map(([id,icon,label,step])=>iconButton(side+'Find'+id,icon,label,call(side+'Diff.find',step),{props:{disabled:not('diff.matches')}})),
+  iconButton(side+'ToFound','go',str('Workbench.SourceControl.Diff.ToFound'),call(side+'Diff.focusMatch'),{props:{disabled:not('diff.current')}}),
+  iconButton(side+'EndSeek','close',str('Workbench.SourceControl.Diff.EndFind'),event('endSeek',side))
+ ]}
 ],fixed)
 /** 差分。header は操作帯の前に置く中身。 */
 const difference=(side:string,title:Value,props:Box,{header,footer,limits=footerLimit,identity}:{header?:readonly Placed[];footer?:readonly Placed[];limits?:Value;identity?:Value}={}):Placed=>({
  part:side+'Diff',of:'DiffViewer.Primary',variant:choose('split','Split','Primary'),...(identity===undefined?{}:{identity}),
- appearance:{Panel:limits},props:{wrap:bind('wrap'),onStatusChange:event('reportDiff'),...props},
+ appearance:{Panel:limits},props:{wrap:bind('wrap'),query:bind('sought'),onStatusChange:event('reportDiff'),onCopied:event('tellCopied'),...props},
  slots:{header:header?[frame(side+'DiffHeader',stack,[...header,band(side,title)])]:[band(side,title)],...(footer?{footer}:{})}
 })
 // 作業ツリー（tree）とコミット履歴（log）。どちらも、変更ファイルの一覧で選んだ差分を見る。
@@ -544,6 +572,9 @@ export default {
   Position:{workspace:'text',group:'Group?',path:'text?',commit:'text?'},
   Listing:{files:'FileChange[]',shown:'number',total:'number',active:'text[]',hidden:'number',multi:'boolean'},
   Tally:{shown:'number',total:'number'},
+  // 差分を示す所。作業ツリー・コミット履歴・変更レビュー。
+  DiffPane:['Tree','Log','Review'],
+  CopyScope:['All','File'],
   Terms:{tree:'text',commits:'text',files:'text',review:'text',subs:'text',ignore:'text'},
   Flags:{index:'boolean',changes:'boolean',history:'boolean'},
   FoldPart:['index','changes','commits','history'],
@@ -594,7 +625,10 @@ export default {
   origins:{type:'Origin[]',state:true,default:[],remember:'memoryId',note:'狭い幅で、それぞれの段から次へ進んだ元の操作。戻ったときに焦点を戻す'},
   split:{type:'boolean',state:true,remember:'memoryId',default:false},
   wrap:{type:'boolean',state:true,remember:'memoryId',default:false},
-  diff:{type:'DiffViewer.DiffViewerSummary',state:true,initial:():DiffViewerSummary=>({files:0,open:0,canExpand:false,canCollapse:false,previousFile:false,nextFile:false,previousChange:false,nextChange:false})},
+  seeking:{type:'boolean',state:true,default:false,resets:['workspace.id'],note:'差分の本文を検索しているか'},
+  term:{type:'text',state:true,default:'',resets:['workspace.id'],note:'差分の本文から探す語'},
+  sought:{type:'text',get:({seeking,term}:Scope)=>seeking?term.trim():'',note:'差分の本文から、いま探している語'},
+  diff:{type:'DiffViewer.DiffViewerSummary',state:true,initial:():DiffViewerSummary=>({files:0,query:'',matches:0,current:0,path:undefined,open:0,canExpand:false,canCollapse:false,previousFile:false,nextFile:false,previousChange:false,nextChange:false})},
   // 入力・確認・検証の結果は、対象の作業領域のもの。作業領域が替われば初期値へ戻し、別の対象へ持ち越さない。
   // コミットの入力。書き始めたときの対象を覚え、変わっていれば確定の前に再確認する。
   draft:{type:'text',state:true,default:'',resets:['workspace.id']},
@@ -635,11 +669,15 @@ export default {
   review:{type:'Listing',get:({model,terms,reviewed,batch}:Scope)=>listed(model.review,terms.review,'review',reviewed,batch)},
   treeCount:{get:({index,changes}:Scope)=>({shown:index.shown+changes.shown,total:index.total+changes.total})},
   group:{type:'Group',get:({picked}:Scope)=>picked.group as Group,note:'選択中のファイルがある一覧'},
-  selectedFiles:{type:'FileChange[]',get:({group,index,changes,history}:Scope)=>{
-   const {files,active}={index,changes,history}[group]
-   return files.filter(f=>active.includes(f.path))
+  // パスは改行を含めるため、パスに現れない文字（NUL）で区切る。
+  // 選んだファイルは、選び方が同じ間は同じ並びのまま渡す。一覧の絞り込みだけで、差分の検索の現在の位置を失わない。
+  selectedKey:{type:'text',get:({group,index,changes,history}:Scope)=>[group,...{index,changes,history}[group].active].join('\0')},
+  selectedFiles:{type:'FileChange[]',get:({selectedKey,model,current}:Scope)=>{
+   const [group,...paths]=selectedKey.split('\0'),chosen=among(paths)
+   return (group==='index'?model.index:group==='changes'?model.changes:current?.files??[]).filter(f=>chosen(f.path))
   }},
-  reviewFiles:{get:({review}:Scope)=>review.files.filter(f=>review.active.includes(f.path))},
+  reviewKey:{type:'text',get:({review}:Scope)=>review.active.join('\0')},
+  reviewFiles:{get:({reviewKey,model}:Scope)=>{const chosen=among(reviewKey.split('\0'));return model.review.filter(f=>chosen(f.path))}},
   indexRows:{get:({index}:Scope)=>rowsOf(index)},
   changesRows:{get:({changes}:Scope)=>rowsOf(changes)},
   historyRows:{get:({history}:Scope)=>rowsOf(history)},
@@ -692,12 +730,12 @@ export default {
  // 処理は、利用者の操作ごとに分ける。外への要求は execute・open・inquire だけを通す。
  methods:{
   chooseView:{args:['text'],run:({switchView}:Methods,id:string)=>{const next=views.find(x=>x.id===id);if(next)switchView(next.id)}},
-  switchView:{args:['View'],run:({page,setPage,setExchanging,chosen,setChosen,left,setLeft,setAnchor,setColumn,setResult,setOrigins,narrow,view,arrange}:Methods,next:View)=>{
+  switchView:{args:['View'],run:({page,setPage,setExchanging,chosen,setChosen,left,setLeft,setAnchor,setColumn,setResult,setOrigins,setSeeking,setTerm,narrow,view,arrange}:Methods,next:View)=>{
    if(next===page)return
    const old=left.find(x=>x.view===next)
    // 狭い幅の段は、広い幅の見せ方として覚えない。
    setLeft([...left.filter(x=>x.view!==page),{view:page,chosen,display:narrow?'Both':view}])
-   setAnchor(undefined);setPage(next);setColumn(0);setResult('');setExchanging(undefined);setOrigins([]);setChosen(old?.chosen)
+   setAnchor(undefined);setPage(next);setColumn(0);setResult('');setExchanging(undefined);setOrigins([]);setSeeking(false);setTerm('');setChosen(old?.chosen)
    arrange(narrow?'First':old?.display??'Both')
   }},
   focus:{public:true,note:'内容へ焦点を移す。操作した所が消えた後の行き先に使う。取得中など、内容をまだ示せないときは、内容に替わっても残る、上の状態の行へ移す',run:({shown,page,model,step,focusStep,children}:Methods)=>{
@@ -768,7 +806,7 @@ export default {
   }},
   handleFiles:{args:['Group','FileAction'],note:'選んだファイルのステージ・解除・破棄。失う内容があれば確認する',run:({group,selectedFiles,unready,conflicted,model,dispatch,ask}:Methods,of:Group,action:FileAction)=>{
    if(group!==of||!selectedFiles.length||action==='stage'&&unready||action==='discard'&&conflicted)return
-   const paths=pathsOf(selectedFiles),staged=pathsOf(model.index),partial=pathsOf(model.changes.filter(f=>paths.includes(f.path)&&staged.includes(f.path)))
+   const paths=pathsOf(selectedFiles),target=among(paths),staged=among(pathsOf(model.index)),partial=pathsOf(model.changes.filter(f=>target(f.path)&&staged(f.path)))
    if(action!=='discard'&&!partial.length)dispatch({action,paths,revision:model.revision})
    else ask(losses[action],{paths,partial,revision:model.revision})
   }},
@@ -790,6 +828,24 @@ export default {
   openDetail:{args:['boolean'],run:({setDetailOpen}:Methods,on:boolean)=>setDetailOpen(on)},
   compareSides:{args:['boolean'],run:({setSplit}:Methods,on:boolean)=>setSplit(on)},
   wrapLines:{args:['boolean'],run:({setWrap}:Methods,on:boolean)=>setWrap(on)},
+  seekDiff:{args:['DiffPane'],note:'検索欄を開き、もう開いていれば閉じる',run:({seeking,setSeeking,endSeek,afterUpdate,children}:Methods,side:DiffPane)=>{
+   if(seeking){endSeek(side);return}
+   setSeeking(true);afterUpdate(()=>children[`${side}Term`]?.focus())
+  }},
+  seekTerm:{args:['text'],run:({setTerm}:Methods,to:string)=>setTerm(to)},
+  stepSeek:{args:['DiffPane','text','boolean'],returns:'boolean?',note:'Enter で次の一致、Shift＋Enter で前の一致へ移る',run:({children}:Methods,side:DiffPane,key:string,back:boolean)=>{if(key!=='Enter')return;children[`${side}Diff`]?.find(back?-1:1);return true}},
+  leaveSeek:{args:['DiffPane','text'],returns:'boolean?',run:({endSeek}:Methods,side:DiffPane,key:string)=>{if(key!=='Escape')return;endSeek(side);return true}},
+  endSeek:{args:['DiffPane'],run:({diff,setSeeking,setTerm,afterUpdate,children}:Methods,side:DiffPane)=>{setSeeking(false);setTerm('')
+   // 差分がなくなると検索の操作は押せない。そのときは、残っている差分の欄へ移す。
+   afterUpdate(()=>(diff.files?children[`${side}Seek`]:children[`${side}Diff`])?.focus())
+  }},
+  copyDiff:{args:['DiffPane','CopyScope'],run:({setResult,children}:Methods,side:DiffPane,scope:CopyScope)=>{
+   // 前の知らせを消してから写す。同じ結果が続いても、改めて知らせるため。
+   setResult('')
+   const pane=children[`${side}Diff`]
+   if(scope==='All')pane?.copyAll();else pane?.copyFile()
+  }},
+  tellCopied:{args:['boolean'],run:({setResult}:Methods,ok:boolean)=>setResult(ok?str('Workbench.SourceControl.Diff.Copied'):str('Workbench.SourceControl.Diff.NotCopied'))},
   reportDiff:{args:['DiffViewer.DiffViewerSummary'],run:({setDiff}:Methods,now:DiffViewerSummary)=>setDiff(now)},
   reveal:{args:['text'],note:'差分のファイルを、一覧で示す',run:({group,index,changes,history,setFolded,view,narrow,arrange,focusRow,afterUpdate}:Methods,path:string)=>{
    setFolded(old=>({...old,[group]:false}))

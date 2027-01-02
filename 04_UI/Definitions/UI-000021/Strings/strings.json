@@ -377,6 +377,54 @@
   "draft": "変更ファイルの開閉",
   "description": "差分のファイルをまとめて開閉する操作の組の名前"
  },
+ "SourceControl.Diff.Find": {
+  "draft": "差分の本文を検索",
+  "description": "選んだ全ファイルの差分の本文から語を探す操作と、その欄の名前。ファイル名の絞り込みや、ブラウザーの検索とは違う"
+ },
+ "SourceControl.Diff.Found": {
+  "draft": "{total} 件",
+  "description": "差分の本文の検索で見つかった数。まだどの一致にも移っていないとき",
+  "parameters": {
+   "total": {
+    "type": "number",
+    "example": "20"
+   }
+  }
+ },
+ "SourceControl.Diff.ToFound": {
+  "draft": "一致した行へ移る",
+  "description": "検索でいま見ている行へ、焦点を移す操作"
+ },
+ "SourceControl.Diff.EndFind": {
+  "draft": "検索を終える",
+  "description": "差分の本文の検索欄を閉じる操作"
+ },
+ "SourceControl.Diff.Copy": {
+  "draft": "差分をコピー",
+  "description": "選んだ全ファイルの差分を、記号付きの文にして写す操作"
+ },
+ "SourceControl.Diff.CopyFile": {
+  "draft": "{path} の差分をコピー",
+  "description": "一つのファイルの差分だけを写す操作",
+  "parameters": {
+   "path": {
+    "type": "text",
+    "example": "src/view/Table.tsx"
+   }
+  }
+ },
+ "SourceControl.Diff.CopyCurrent": {
+  "draft": "いま見ているファイルの差分をコピー",
+  "description": "一つのファイルの差分だけを写す操作。どのファイルもまだ選んでいないとき"
+ },
+ "SourceControl.Diff.Copied": {
+  "draft": "差分をコピーしました",
+  "description": "差分を写せたことの知らせ"
+ },
+ "SourceControl.Diff.NotCopied": {
+  "draft": "差分をコピーできませんでした。クリップボードの利用が、ブラウザーで許可されているかを確かめてください。",
+  "description": "差分を写せなかったことの知らせ"
+ },
  "SourceControl.Diff.PreviousFile": {
   "draft": "前のファイル",
   "description": "差分の中で、一つ前のファイルへ移る操作"

@@ -31,6 +31,7 @@ import { openMethods } from "../../contracts/interface.ts";
 import { must } from "../../contracts/must.ts";
 import {
   entriesOf,
+  mentions,
   outside,
   type Plan,
   plan,
@@ -389,6 +390,30 @@ export function draw(g: Drawing): string {
       names = Array.from({ length: count }, (_, i) => raisedName(i)).join(",");
     return `(${maybe ? `${f}&&` : ""}((${names})=>${f}(${names})))`;
   };
+  /** 並びの項目に渡す処理へ、何をするかを決める値を添える。同じなら、項目を描き直さずに済む。
+   *  値を返す処理は、描くときに読まれることがあるため、描くたびに違うものとして扱う。
+   *  算出値を渡す処理も同じ。比べるために、操作のときまで求めない値を先に求めない。
+   *  項目の値は、描くときに読む。項目の中の、読むときに初めて求める値を処理へ渡すと、描くときに求める。 */
+  const tie = (m: Event, code: string): string => {
+    const own = Object.hasOwn(methods, m.path) ? methods[m.path] : undefined,
+      args = argsOf(m);
+    if (
+      !repeating ||
+      own?.returns !== undefined ||
+      mentions(args, Object.keys(computed)) ||
+      args.some((x) => raises(x).length && !(isMarker(x) && x.$ === "raised"))
+    )
+      return code;
+    const by = [
+      own
+        ? JSON.stringify(`${name}.${m.path}`)
+        : bound({ $: "bind", path: m.path }),
+      ...args.map((x) =>
+        isMarker(x) && x.$ === "raised" ? JSON.stringify(x) : js(x),
+      ),
+    ];
+    return `${need(web, "tied")}(${code},[${by.join(",")}])`;
+  };
   /** 起きた操作の値を受け取る引数。 */
   const params = (events: readonly Act[]) => {
     const at = events.flatMap((e) => argsOf(e).flatMap(raises));
@@ -428,11 +453,14 @@ export function draw(g: Drawing): string {
         return said(m, meaning(m));
       case "event": {
         const f = bound({ $: "bind", path: m.path });
-        return m.args
-          ? `${p.maybe.has(m) ? `${f}&&` : ""}((${params([m])})=>${fire(m)})`
-          : p.trims.has(m)
-            ? trimmed(m, f)
-            : f;
+        return tie(
+          m,
+          m.args
+            ? `${p.maybe.has(m) ? `${f}&&` : ""}((${params([m])})=>${fire(m)})`
+            : p.trims.has(m)
+              ? trimmed(m, f)
+              : f,
+        );
       }
       case "call":
         return `((${params([m])})=>${reachCall(m)})`;
@@ -634,10 +662,17 @@ export function draw(g: Drawing): string {
     needType("@crdd/design/built-in", "Look");
     return `_look${at < 0 ? fixed.push(found) - 1 : at}`;
   };
-  /** 置いた部品へ渡す指定。描くときに変わらなければ、同じ実体を渡し続ける。 */
-  const settledLook = (r: Resolved): string => {
-    const text = assigned(r);
-    if (!text || !steady((r.node as PartNode).appearance)) return text;
+  /** 置いた部品へ渡す指定。描くときに変わらないもの（条件で選ぶときは、その一つ一つ）は、同じ実体を渡し続ける。同じ実体には、見た目の計算を一度だけ行う。 */
+  const settledLook = (r: Resolved): string =>
+    r.kind === "part" ? settled(r, (r.node as PartNode).appearance) : "";
+  const settled = (r: Resolved, v: PartNode["appearance"]): string => {
+    if (isMarker(v) && v.$ === "choose") {
+      const one = (x: unknown) =>
+        settled(r, x as PartNode["appearance"]) || "undefined";
+      return `(${test(v.when)}?${one(v.to)}:${one(v.other)})`;
+    }
+    const text = assigned(r, v);
+    if (!text || !steady(v)) return text;
     const at = kept.indexOf(text);
     return `_given${at < 0 ? kept.push(text) - 1 : at}`;
   };
@@ -718,7 +753,7 @@ export function draw(g: Drawing): string {
       (component && holders.has(r)
         ? whole
           ? " look={look.root()} derived={derived}"
-          : " look={{style:look.style}}"
+          : " look={look.own}"
         : "") +
       (component && marks.length
         ? ` marks={{${marks.map((x) => `...look.data(${JSON.stringify(x)})`).join(",")}}}`
@@ -735,7 +770,9 @@ export function draw(g: Drawing): string {
         ? ""
         : attr("appearance", steady(look) ? constant(look) : js(look))) +
       entrance(r) +
-      (laid ? `>${laid}</${tag}>` : "/>")
+      (laid
+        ? `>${n.props?.reserve === undefined ? laid : `{()=><>${laid}</>}`}</${tag}>`
+        : "/>")
     );
   }
   /** 置いた部品の根へ渡す、この部品での名前と結び付き。 */
@@ -755,6 +792,25 @@ export function draw(g: Drawing): string {
         : JSON.stringify(cls);
     return ` derived={${need(web, "dress")}(${own ? named : '""'}${id || bars ? `,${id ?? "undefined"}` : ""}${bars && `,${bars}`})}`;
   }
+  /** 並びの項目として置いた部品。 */
+  const items: string[] = [];
+  const keptAs = (name: string): string => {
+    const at = items.indexOf(name);
+    need(web, "kept");
+    return `_Item${at < 0 ? items.push(name) - 1 : at}`;
+  };
+  /** 並びの項目の中を書き出しているか。 */
+  let repeating = false;
+  /** 並びの項目の中として書き出す。 */
+  const repeated = <T>(each: unknown, write: () => T): T => {
+    const was = repeating;
+    repeating ||= !!each;
+    try {
+      return write();
+    } finally {
+      repeating = was;
+    }
+  };
   /** 要素。key は繰り返しの安定キー。 */
   function element(r: Resolved, key: string): string {
     if (isBuilt(r)) return primitive(r, key);
@@ -773,7 +829,9 @@ export function draw(g: Drawing): string {
         : "",
       leave = holder ? `</${holder}>` : "";
     key = holder ? "" : at;
-    const tag = need(g.module(t), t.owner),
+    const plain = need(g.module(t), t.owner),
+      // 並びの項目と、項目の中の、中身を差し込まない部品は、変わっていなければ描き直さない。
+      tag = n.each || (repeating && !r.slots.size) ? keptAs(plain) : plain,
       use = component?.uses?.find((u) => u.part === n.part),
       nested = r.slots.get("children"),
       flat = nested && !nested.asks,
@@ -822,8 +880,7 @@ export function draw(g: Drawing): string {
     );
   }
   /** 部品の配置が、その場で決めた見た目の値。型は、置いた部品の公開入力で確かめる。 */
-  function assigned(r: Resolved): string {
-    const v = r.kind === "part" ? (r.node as PartNode).appearance : undefined;
+  function assigned(r: Resolved, v: PartNode["appearance"]): string {
     if (!component || v === undefined) return "";
     const t = must(r.target);
     return `(${js(v)}) satisfies ${needType(web, "Appearance")}<${JSON.stringify(t.owner)},${JSON.stringify(t.variant)}>|undefined`;
@@ -861,7 +918,7 @@ export function draw(g: Drawing): string {
       key = rows && !s.asks ? ` key={${js(rows.key)}}` : "",
       made =
         (s.asks ? `(${taken.length ? `{${taken.join(",")}}` : ""})=>` : "") +
-        core(must(r), key).code,
+        repeated(rows, () => core(must(r), key).code),
       picked = (x: string) => (when ? `(${test(when)}?${x}:[])` : x);
     if (!rows) return `...${picked(`[${made}]`)}`;
     const args = `(${rows.as}${rows.index ? `,${rows.index}` : ""})`;
@@ -947,7 +1004,7 @@ export function draw(g: Drawing): string {
     const list = listed(n.each),
       lined = (of: string) =>
         `${of}.map((${must(n.each).as}${n.each?.index ? `,${n.each.index}` : ""})=>${item})`,
-      item = made(` key={${js(n.each.key)}}`),
+      item = repeated(n.each, () => made(` key={${js(must(n.each).key)}}`)),
       again = `_again_${n.each.as}`,
       // 中身を、項目の中の並びへもう一度使う繰り返しは、名前を付けた関数にする。
       rows = item.includes(`${again}(`)
@@ -1488,7 +1545,9 @@ export function draw(g: Drawing): string {
     askedText +
     shared.map((x) => `${x}\n`).join("") +
     `${component ? "export " : ""}function ${view}({${taken.join(",")}}:${received}){\n` +
-    lines.join("\n") +
+    [...lines, ...items.map((x, i) => ` const _Item${i}=kept(${x})`)].join(
+      "\n",
+    ) +
     `\n return ${scoping ? `<ModalScope value={_modal.scope}>${laid.startsWith("<") ? laid : `{${laid}}`}</ModalScope>` : laid.startsWith("<") ? laid : `<>{${laid}}</>`}\n}\n` +
     wrapped
   );

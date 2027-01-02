@@ -28,12 +28,13 @@ import { ModalScope, useOccupying } from "../modal.tsx";
 import { Presence } from "../presence.tsx";
 import { nestedControls, Pressable } from "../pressable.ts";
 import { useRegionId, useRemembered } from "../region.tsx";
+import { isNear, whenNear } from "../near.ts";
 import { Canvas, type CanvasProps } from "./canvas.tsx";
 import { useClear } from "./clear.ts";
 import { type Dragged, useDrag } from "./drag.ts";
 import { enter, pick, showPicked, type Way } from "./enter.ts";
 import { Flow } from "./flow.ts";
-import { resume } from "./focus.ts";
+import { resume, take } from "./focus.ts";
 import { type Floating, Target, useFloating } from "./layer.tsx";
 import {
   afterward,
@@ -179,6 +180,12 @@ export type RegionProps = Common &
     backToClose?: boolean | undefined;
     onReopen?: (() => void) | undefined;
   };
+/** 中身を、見える所へ近づくまで作らない領域。中身は、作るときに呼ぶ処理で受け取る。 */
+type LateProps = Omit<RegionProps, "children"> & {
+  reserve: number | undefined;
+  reserveLabel?: string | undefined;
+  children: () => ReactNode;
+};
 const halt = (e: SyntheticEvent) => e.stopPropagation();
 /** 押したときの修飾キー。 */
 const modifiers = ({ ctrlKey, metaKey, shiftKey }: Press): Press => ({
@@ -189,7 +196,7 @@ const modifiers = ({ ctrlKey, metaKey, shiftKey }: Press): Press => ({
 /** 浮かせない領域。 */
 const idle: Floating = { open: false };
 const popups = { Menu: "menu", Dialog: "dialog", List: "listbox" } as const;
-const scrolls = (at: () => HTMLElement) => ({
+const actions = (at: () => HTMLElement) => ({
   scrollTo: (x: number, y: number) => at().scrollTo(x, y),
   holds: () => at().contains(document.activeElement),
   scrolled: () => [at().scrollLeft, at().scrollTop],
@@ -198,9 +205,113 @@ const scrolls = (at: () => HTMLElement) => ({
   pick: (index?: number) => pick(at(), index),
   showPicked: (place?: string) => showPicked(at(), place),
 });
-export function Region(p: RegionProps) {
+/** 並べるだけの領域が持つ入力。ここにないもの（役割・操作・名前・実寸・送りの記憶など）が一つでも書いてあれば、Area が描く。 */
+const quiet: ReadonlySet<string> = new Set<keyof RegionProps>([
+  "name",
+  "variant",
+  "marks",
+  "ringed",
+  "look",
+  "appearance",
+  "derived",
+  "decorative",
+  "kind",
+  "leftToRight",
+  "children",
+]);
+/** 値ではなく、書いてあるかで決める。生成したコードは同じ場所に同じ入力を書くため、途中で描き方が替わって中身を作り直すことがない。 */
+const isQuiet = (p: RegionProps): boolean => {
+  for (const k in p) if (!quiet.has(k)) return false;
+  return true;
+};
+/** 並びから外して重ねた、操作を受けない飾りか。 */
+const isOver = (p: RegionProps): boolean =>
+  !!p.decorative &&
+  p.appearance?.Position === "Absolute" &&
+  p.onPress === undefined;
+/** 中身を送る領域か。 */
+const scrolls = (look: object): boolean =>
+  ((look as Record<string, unknown>)["data-scroll"] ?? "None") !== "None";
+/** 並べるだけの領域。一覧の行の中など、画面の領域の大半を占めるため、使わない操作の準備をしない。 */
+function Quiet(p: RegionProps) {
+  const flow = useContext(Flow),
+    around = useContext(NameScope),
+    look = attributesOf(p, "Region", "ui-region"),
+    region = scrolls(look);
+  return createElement(
+    flow ? "span" : "div",
+    {
+      ...look,
+      role: region ? "region" : undefined,
+      tabIndex: region ? 0 : undefined,
+      "aria-labelledby": region ? around : undefined,
+      "data-over": isOver(p) || undefined,
+    },
+    p.children,
+  );
+}
+/** 見える所へ近づくまで作らない中身。作るまでは高さだけを空け、一度作ったら、離れても作ったままにする。 */
+function Later({
+  reserve,
+  label,
+  make,
+}: {
+  reserve: number | undefined;
+  label: string | undefined;
+  make: () => ReactNode;
+}) {
+  const at = useRef<HTMLSpanElement>(null),
+    [made, setMade] = useState(false),
+    /** 操作から作ったときに、焦点を移す領域。 */
+    next = useRef<HTMLElement | null>(null),
+    waiting = !made && reserve !== undefined,
+    ask = (e: SyntheticEvent<HTMLElement>) => {
+      next.current = e.currentTarget.parentElement;
+      setMade(true);
+    };
+  // 空けておく高さがなくなって作った中身も、作ったままにする。
+  if (!waiting && !made) setMade(true);
+  useLayoutEffect(() => {
+    const el = at.current,
+      tell = () => setMade(true);
+    if (!waiting && next.current) take(next.current);
+    next.current = null;
+    if (!waiting || !el) return;
+    // 始めから見える所にあるものは、空いた姿を見せずに作る。
+    if (isNear(el)) return tell();
+    return whenNear(el, tell);
+  }, [waiting]);
+  return waiting ? (
+    <span
+      ref={at}
+      data-later
+      {...(label && {
+        role: "button",
+        "aria-label": label,
+        tabIndex: -1,
+        // 読み上げの操作は、焦点を移さずに押すことがある。
+        onClick: ask,
+        onFocus: ask,
+      })}
+      // 格子の中でも横いっぱいに取る。幅がないと、横に送っている間は見える所の外と判断され、作られないまま残る。
+      style={{ display: "block", blockSize: reserve, gridColumn: "1 / -1" }}
+    />
+  ) : (
+    make()
+  );
+}
+export function Region(p: RegionProps | LateProps) {
+  if ("reserve" in p) {
+    const { reserve, reserveLabel, children, ...rest } = p;
+    return (
+      <Region {...rest}>
+        <Later reserve={reserve} label={reserveLabel} make={children} />
+      </Region>
+    );
+  }
   // 送りの棒は、置いた領域が描く。
   if (p.role === "ScrollBar") return null;
+  if (isQuiet(p)) return <Quiet {...p} />;
   return p.role === "Canvas" ? (
     <Canvas {...p} />
   ) : p.role === "Target" ? (
@@ -248,14 +359,13 @@ function Area(p: RegionProps) {
     around = useContext(NameScope),
     outer = useField(),
     name: Tag = tag === "div" && flow ? "span" : tag,
-    { at, attach } = useElement<HTMLElement>(p.ref, p, scrolls),
+    { at, attach } = useElement<HTMLElement>(p.ref, p, actions),
     look = attributesOf(p, "Region", "ui-region"),
     shared = useRemembered<[number, number]>("scroll"),
     [local] = useState(() => new Map<string, [number, number]>()),
     memory = p.memoryLocal ? local : shared,
     { memory: kept, onContent, onSettled, watch } = p,
-    scroll = (look as Record<string, unknown>)["data-scroll"],
-    scrolling = scroll !== undefined && scroll !== "None",
+    scrolling = scrolls(look),
     button = tag === "button",
     anchor = tag === "a",
     // 要素そのものが操作を持たない役割では、押す操作とキーを補う。
@@ -396,14 +506,11 @@ function Area(p: RegionProps) {
     ...drag.events,
     inert: p.inert || undefined,
     "data-drag": p.onDrag ? true : undefined,
+    "data-material": p.material ? "None" : undefined,
     // 押したことを外側へ伝えないとき、押し始めと Enter・Space も伝えない。ほかのキーは、置いた面へそのまま伝える。
     ...(p.isolated ? { onPointerDown: halt } : {}),
     "data-press": pointed || undefined,
-    "data-over":
-      (p.decorative &&
-        p.appearance?.Position === "Absolute" &&
-        p.onPress === undefined) ||
-      undefined,
+    "data-over": isOver(p) || undefined,
     "data-selectable": p.selectable,
     htmlFor: p.names,
     start: p.first === 1 ? undefined : p.first,

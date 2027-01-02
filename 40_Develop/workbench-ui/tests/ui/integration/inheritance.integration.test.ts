@@ -281,7 +281,7 @@ test("描画：継承した属性は List Item の描画面へ届き、子孫・
     .filter((l) => l.includes("--bind-ListItem-") && l.includes("){--bind-")))
     assert.match(
       line,
-      /^\.system\.system (?:\[style\*="--bind-ListItem-[\w-]+-image:"\] )?:is\((?:\.list-item|\.list-item-(?:choice|container))[[,:)]/,
+      /^\.system\.system (?:\[data-layers~="--bind-ListItem-[\w-]+"\] )?:is\((?:\.list-item|\.list-item-(?:choice|container))[[,:)]/,
       line,
     );
   // 利用側が List Item の内部の変数・要素を指定しない。

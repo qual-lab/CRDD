@@ -227,6 +227,14 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.contracts.fold",
+      "kind": "file",
+      "path": "src/contracts/fold.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.contracts.icons",
       "kind": "file",
       "path": "src/contracts/icons.ts",
@@ -1670,6 +1678,48 @@
       ]
     },
     {
+      "symbolId": "design-system-builder.test.system.late",
+      "kind": "test-suite",
+      "path": "tests/system/late.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-050"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.near"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.fold",
+      "kind": "test-suite",
+      "path": "tests/unit/fold.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.contracts.fold"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.test.unit.kept",
+      "kind": "test-suite",
+      "path": "tests/unit/kept.contract.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-UT-054"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.kept"
+      ]
+    },
+    {
       "symbolId": "design-system-builder.test.unit.focus",
       "kind": "test-suite",
       "path": "tests/unit/focus.contract.test.ts",
@@ -1881,6 +1931,22 @@
       "symbolId": "design-system-builder.renderers.web.built-in.canvas",
       "kind": "file",
       "path": "src/renderers/web/built-in/canvas.tsx",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.kept",
+      "kind": "file",
+      "path": "src/renderers/web/kept.ts",
+      "archIds": [
+        "ARCH-000003"
+      ]
+    },
+    {
+      "symbolId": "design-system-builder.renderers.web.near",
+      "kind": "file",
+      "path": "src/renderers/web/near.ts",
       "archIds": [
         "ARCH-000003"
       ]

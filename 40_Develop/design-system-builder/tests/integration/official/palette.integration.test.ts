@@ -364,7 +364,10 @@ test("文字が載る面は、部品の組み立てどおりに選ぶ", () => {
     ["DiffViewer / Primary / Mark / Added", "Line"],
     ["DiffViewer / Split / LineNumber / Added", "Line"],
     ["DiffViewer / Primary / Written.Comment / Removed", "Line"],
-    ["DiffViewer / Primary / FileName / Hover", "File.TriggerBackground"],
+    [
+      "DiffViewer / Primary / File.HeaderText / Hover",
+      "File.TriggerBackground",
+    ],
     ["WorkCard / Primary / Meta / SelectedHover", "Card.Background"],
     ["AttentionItem / Primary / Reference.Text / Selected", "Row.Background"],
     ["ExecutionMonitor / Primary / RunState / Hover", "NarrowRow.Background"],

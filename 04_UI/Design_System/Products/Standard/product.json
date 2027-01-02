@@ -3316,7 +3316,8 @@
       "readOnly": "readOnly",
       "invalid": "invalid",
       "onCommit": "onCommit",
-      "onBlur": "onCommit"
+      "onBlur": "onCommit",
+      "onKey": "onKey"
      }
     },
     {
@@ -3394,9 +3395,23 @@
      "onCommit": {
       "type": "event?",
       "note": "書き終えた。Enter を押したか、焦点が離れた"
+     },
+     "onKey": {
+      "type": "event?",
+      "args": [
+       "text",
+       "boolean",
+       "boolean"
+      ],
+      "returns": "boolean?",
+      "note": "入力の中で押したキーと、Shift・Ctrl（macOS では Command）を押しているか。true を返すと、標準の働きを止める"
      }
     },
-    "methods": {}
+    "methods": {
+     "focus": {
+      "note": "入力へ焦点を移す"
+     }
+    }
    }
   },
   {
@@ -8103,6 +8118,9 @@
     "methods": {
      "focus": {
       "note": "開閉の操作へ焦点を移す。受け付けないときは、本文へ移す"
+     },
+     "reveal": {
+      "note": "見出しが、縦に送る領域の上端へ来るまで送る"
      }
     }
    }
@@ -8481,19 +8499,6 @@
      }
     },
     {
-     "id": "Room",
-     "kind": "built",
-     "part": "Room",
-     "depth": 1,
-     "parent": "Choice",
-     "slot": "children",
-     "of": "@Region",
-     "when": "「variant が \"Compact\"」でない",
-     "connects": {
-      "decorative": "true"
-     }
-    },
-    {
      "id": "Body",
      "kind": "built",
      "part": "Body",
@@ -8664,19 +8669,6 @@
      "parent": "Container",
      "slot": "children",
      "of": "@Region",
-     "connects": {
-      "decorative": "true"
-     }
-    },
-    {
-     "id": "RoomPlain",
-     "kind": "built",
-     "part": "Room",
-     "depth": 1,
-     "parent": "Container",
-     "slot": "children",
-     "of": "@Region",
-     "when": "「variant が \"Compact\"」でない",
      "connects": {
       "decorative": "true"
      }
@@ -19277,7 +19269,8 @@
         "Base"
        ],
        "variants": [
-        "Primary"
+        "Primary",
+        "Line"
        ],
        "reason": "部品の枠に共通の属性"
       },
@@ -19335,6 +19328,19 @@
      "slot": "children",
      "of": "@Text",
      "when": "piece.kind が \"comment\""
+    },
+    {
+     "id": "SingleMatch",
+     "kind": "built",
+     "part": "Match",
+     "depth": 1,
+     "parent": "Single",
+     "slot": "children",
+     "of": "@Text",
+     "when": "piece.kind が \"match\"",
+     "connects": {
+      "role": "\"Mark\""
+     }
     },
     {
      "id": "SingleWord",
@@ -19528,6 +19534,10 @@
       "type": "text",
       "default": "",
       "note": "強調する語"
+     },
+     "hit": {
+      "type": "number?",
+      "note": "一行だけのときの、いま見ている一致。0 から数える"
      }
     },
     "events": {
@@ -19545,6 +19555,9 @@
        "CodeDirection"
       ],
       "note": "検索の一致の前後へ移る"
+     },
+     "show": {
+      "note": "一行だけのときの、いま見ている一致を、見える所へ送る。縦は、表示領域の上から三分の一に置く"
      }
     }
    }
@@ -19655,7 +19668,27 @@
        "uses": [
         "Line"
        ],
+       "id": "RulerWritten",
+       "parent": "RulerLine",
+       "slot": "children"
+      },
+      {
+       "of": "CodeViewer.Line",
+       "part": "Written",
+       "uses": [
+        "Line"
+       ],
        "parent": "Line",
+       "slot": "children"
+      },
+      {
+       "of": "CodeViewer.Line",
+       "part": "Written",
+       "uses": [
+        "Line"
+       ],
+       "id": "HitWritten",
+       "parent": "HitLine",
        "slot": "children"
       }
      ]
@@ -19670,7 +19703,8 @@
        "uses": [
         "Primary"
        ],
-       "parent": "Entry",
+       "each": "entry",
+       "parent": "List",
        "slot": "children"
       }
      ]
@@ -19726,6 +19760,19 @@
      }
     },
     {
+     "id": "Clipboard",
+     "kind": "built",
+     "part": "Clipboard",
+     "depth": 1,
+     "parent": "Panel",
+     "slot": "children",
+     "of": "@Text",
+     "connects": {
+      "spoken": "true",
+      "onCopied": "onCopied"
+     }
+    },
+    {
      "id": "Files",
      "kind": "part",
      "part": "Files",
@@ -19756,41 +19803,29 @@
      }
     },
     {
-     "id": "Entry",
+     "id": "List",
      "kind": "built",
-     "part": "Entry",
+     "part": "List",
      "depth": 2,
      "parent": "Files",
      "slot": "children",
      "of": "@Region",
-     "when": "「trouble がある」でない",
-     "each": "entry"
+     "when": "「trouble がある」でない"
     },
     {
      "id": "File",
      "kind": "part",
      "part": "File",
      "depth": 3,
-     "parent": "Entry",
+     "parent": "List",
      "slot": "children",
      "of": "AccordionItem.Primary",
      "owner": "AccordionItem",
      "variant": "Primary",
+     "each": "entry",
      "connects": {
       "expanded": "entry.open",
       "onExpandedChange": "turn(entry.file.key、entry.at、起きた値1)"
-     }
-    },
-    {
-     "id": "FileName",
-     "kind": "built",
-     "part": "FileName",
-     "depth": 4,
-     "parent": "File",
-     "slot": "title",
-     "of": "@Text",
-     "connects": {
-      "role": "\"Strong\""
      }
     },
     {
@@ -19852,6 +19887,8 @@
      "of": "@Region",
      "connects": {
       "label": "文言 Standard.DiffViewer.FileDiff（path: entry.file.path）",
+      "reserve": "entry.reserve",
+      "reserveLabel": "文言 Standard.DiffViewer.ShowFile（path: entry.file.path）",
       "onFocused": "locate(entry.at、-1)"
      }
     },
@@ -19875,7 +19912,7 @@
      "connects": {
       "role": "\"Group\"",
       "tabStop": "false",
-      "onFocused": "locate(entry.at、hunk.at)"
+      "onFocused": "locate(entry.at、range.at)"
      }
     },
     {
@@ -19893,11 +19930,114 @@
      }
     },
     {
+     "id": "Piece",
+     "kind": "built",
+     "part": "Piece",
+     "depth": 6,
+     "parent": "Code",
+     "slot": "children",
+     "of": "@Region",
+     "each": "piece",
+     "connects": {
+      "reserve": "piece.reserve",
+      "reserveLabel": "文言 Standard.DiffViewer.ShowRest（path: entry.file.path、line: piece.part.line）"
+     }
+    },
+    {
+     "id": "Ruler",
+     "kind": "built",
+     "part": "Ruler",
+     "depth": 7,
+     "parent": "Piece",
+     "slot": "children",
+     "of": "@Region",
+     "when": "entry.file.parted",
+     "connects": {
+      "decorative": "true"
+     }
+    },
+    {
+     "id": "RulerPlaceholder",
+     "kind": "built",
+     "part": "Placeholder",
+     "depth": 8,
+     "parent": "Ruler",
+     "slot": "children",
+     "of": "@Region",
+     "when": "variant が \"Split\" かつ cell.empty",
+     "connects": {
+      "decorative": "true"
+     }
+    },
+    {
+     "id": "RulerLine",
+     "kind": "built",
+     "part": "Line",
+     "depth": 8,
+     "parent": "Ruler",
+     "slot": "children",
+     "of": "@Region",
+     "when": "「cell.empty」でない",
+     "connects": {
+      "kind": "cell.change"
+     }
+    },
+    {
+     "id": "RulerLineNumber",
+     "kind": "built",
+     "part": "LineNumber",
+     "depth": 9,
+     "parent": "RulerLine",
+     "slot": "children",
+     "of": "@Text",
+     "when": "lineNumbers",
+     "each": "number",
+     "connects": {
+      "decorative": "true",
+      "selectable": "false"
+     }
+    },
+    {
+     "id": "RulerMark",
+     "kind": "built",
+     "part": "Mark",
+     "depth": 9,
+     "parent": "RulerLine",
+     "slot": "children",
+     "of": "@Text",
+     "connects": {
+      "role": "cell.change が \"Context\" なら \"Inline\"、ほかは \"Picture\"",
+      "decorative": "cell.change が \"Context\"",
+      "label": "cell.change が \"Removed\" なら 文言 Standard.DiffViewer.Removed、ほかは cell.change が \"Added\" なら 文言 Standard.DiffViewer.Added、ほかは なし",
+      "kind": "cell.change",
+      "lines": "\"Source\"",
+      "selectable": "false"
+     }
+    },
+    {
+     "id": "RulerWritten",
+     "kind": "part",
+     "part": "Written",
+     "depth": 9,
+     "parent": "RulerLine",
+     "slot": "children",
+     "of": "CodeViewer.Line",
+     "owner": "CodeViewer",
+     "variant": "Line",
+     "connects": {
+      "code": "wrap なら \"\"、ほかは cell.code",
+      "language": "entry.file.language",
+      "path": "entry.file.path",
+      "wrap": "wrap",
+      "highlight": "false"
+     }
+    },
+    {
      "id": "Placeholder",
      "kind": "built",
      "part": "Placeholder",
-     "depth": 6,
-     "parent": "Code",
+     "depth": 7,
+     "parent": "Piece",
      "slot": "children",
      "of": "@Region",
      "when": "variant が \"Split\" かつ cell.empty",
@@ -19909,11 +20049,11 @@
      "id": "Line",
      "kind": "built",
      "part": "Line",
-     "depth": 6,
-     "parent": "Code",
+     "depth": 7,
+     "parent": "Piece",
      "slot": "children",
      "of": "@Region",
-     "when": "「cell.empty」でない",
+     "when": "「cell.empty または cell.hit がある」でない",
      "connects": {
       "kind": "cell.change"
      }
@@ -19922,7 +20062,7 @@
      "id": "LineNumber",
      "kind": "built",
      "part": "LineNumber",
-     "depth": 7,
+     "depth": 8,
      "parent": "Line",
      "slot": "children",
      "of": "@Text",
@@ -19937,7 +20077,7 @@
      "id": "Mark",
      "kind": "built",
      "part": "Mark",
-     "depth": 7,
+     "depth": 8,
      "parent": "Line",
      "slot": "children",
      "of": "@Text",
@@ -19954,7 +20094,7 @@
      "id": "Written",
      "kind": "part",
      "part": "Written",
-     "depth": 7,
+     "depth": 8,
      "parent": "Line",
      "slot": "children",
      "of": "CodeViewer.Line",
@@ -19966,6 +20106,74 @@
       "path": "entry.file.path",
       "wrap": "wrap",
       "highlight": "highlight"
+     }
+    },
+    {
+     "id": "HitLine",
+     "kind": "built",
+     "part": "Line",
+     "depth": 7,
+     "parent": "Piece",
+     "slot": "children",
+     "of": "@Region",
+     "when": "cell.hit がある",
+     "connects": {
+      "kind": "cell.change",
+      "role": "\"Group\"",
+      "tabStop": "false",
+      "label": "文言 Standard.DiffViewer.Match（current: at、total: matches）"
+     }
+    },
+    {
+     "id": "HitLineNumber",
+     "kind": "built",
+     "part": "LineNumber",
+     "depth": 8,
+     "parent": "HitLine",
+     "slot": "children",
+     "of": "@Text",
+     "when": "lineNumbers",
+     "each": "number",
+     "connects": {
+      "decorative": "true",
+      "selectable": "false"
+     }
+    },
+    {
+     "id": "HitMark",
+     "kind": "built",
+     "part": "Mark",
+     "depth": 8,
+     "parent": "HitLine",
+     "slot": "children",
+     "of": "@Text",
+     "connects": {
+      "role": "cell.change が \"Context\" なら \"Inline\"、ほかは \"Picture\"",
+      "decorative": "cell.change が \"Context\"",
+      "label": "cell.change が \"Removed\" なら 文言 Standard.DiffViewer.Removed、ほかは cell.change が \"Added\" なら 文言 Standard.DiffViewer.Added、ほかは なし",
+      "kind": "cell.change",
+      "lines": "\"Source\"",
+      "selectable": "false"
+     }
+    },
+    {
+     "id": "HitWritten",
+     "kind": "part",
+     "part": "Written",
+     "depth": 8,
+     "parent": "HitLine",
+     "slot": "children",
+     "of": "CodeViewer.Line",
+     "owner": "CodeViewer",
+     "variant": "Line",
+     "connects": {
+      "code": "cell.code",
+      "language": "entry.file.language",
+      "path": "entry.file.path",
+      "wrap": "wrap",
+      "highlight": "highlight",
+      "query": "word",
+      "hit": "cell.hit"
      }
     }
    ],
@@ -19982,7 +20190,7 @@
      },
      "files": {
       "type": "Patch[]",
-      "note": "ファイルごとの差分。hunks を渡すと複数の変更範囲、start・lines だけなら一つの変更範囲。一行の組は、前だけが削除、後だけが追加、同じ文字列は変更なし、異なれば置き換え。language を省くと、パスの拡張子から決める"
+      "note": "ファイルごとの差分。hunks を渡すと複数の変更範囲、start・lines だけなら一つの変更範囲。一行の組は、前だけが削除、後だけが追加、同じ文字列は変更なし、異なれば置き換え。language を省くと、パスの拡張子から決める。中身が同じ間は同じ配列を渡す（替わると、検索の現在の位置を捨てる）。同じ path を二つ入れない"
      },
      "status": {
       "type": "DiffViewerStatus?",
@@ -20006,6 +20214,11 @@
        "$": "str",
        "id": "Standard.DiffViewer.Label"
       }
+     },
+     "query": {
+      "type": "text",
+      "default": "",
+      "note": "渡した差分の本文から探す語。大文字と小文字は区別しない。閉じたファイルと、まだ描いていない所も探す。前後の空白は除く"
      },
      "header": {
       "type": "slot?"
@@ -20035,7 +20248,14 @@
       "args": [
        "DiffViewerSummary"
       ],
-      "note": "外部の操作帯が可否を決めるための、現在の状態"
+      "note": "外部の操作帯が使う、現在の状態。matches は、渡された語 query の一致の数、current は 1 から数えた現在の一致（まだ移っていなければ 0）、path は最後に移ったか、焦点を置いたファイル"
+     },
+     "onCopied": {
+      "type": "event?",
+      "args": [
+       "boolean"
+      ],
+      "note": "写す操作が終わった。写せたか"
      }
     },
     "methods": {
@@ -20047,6 +20267,21 @@
      },
      "collapseAll": {
       "note": "すべてのファイルを閉じる。"
+     },
+     "find": {
+      "args": [
+       "Direction"
+      ],
+      "note": "前後の一致へ移る。端の次は、反対の端へ続く。閉じたファイルは開き、一致のある所だけを作る。焦点は移さない"
+     },
+     "focusMatch": {
+      "note": "いま見ている一致を見える所へ送り、その行へ焦点を移す。閉じたファイルは開く"
+     },
+     "copyAll": {
+      "note": "渡したすべての差分を、記号を付けた文にして写す。Git のパッチとしては使えない"
+     },
+     "copyFile": {
+      "note": "最後に移ったか、焦点を置いたファイル（状態の path）の差分だけを写す。なければ何もしない"
      },
      "move": {
       "args": [
@@ -21601,9 +21836,10 @@
      "part": "Tip",
      "depth": 0,
      "of": "@Region",
+     "when": "show かつ opened または description",
      "connects": {
       "role": "\"Tooltip\"",
-      "open": "opened かつ show",
+      "open": "opened",
       "anchor": "\"Trigger\"",
       "align": "\"Center\"",
       "delay": "320",

@@ -195,6 +195,9 @@ export type Focused = {
     | undefined;
   ownKeys?: boolean | undefined;
 };
+/** 文字の変換中のキーか。229 は、変換を終えるキーを、変換の後に知らせるブラウザーのため。 */
+export const composing = (e: KeyboardEvent): boolean =>
+  e.nativeEvent.isComposing || e.keyCode === 229;
 /** 押したキーを知らせる。扱ったと答えたら、標準の働きと、外側への伝わりを止める。own なら、中の操作のキーは知らせない。 */
 export const keyed = (
   onKey: Focused["onKey"],
@@ -205,6 +208,7 @@ export const keyed = (
     ? (e: KeyboardEvent) => {
         if (
           (!own || e.target === e.currentTarget) &&
+          !composing(e) &&
           onKey?.(e.key, e.shiftKey, e.ctrlKey || e.metaKey)
         ) {
           e.preventDefault();

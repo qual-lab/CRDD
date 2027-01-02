@@ -58,6 +58,8 @@ Variations は縦軸を開閉（OFF・ON）、横軸を Default・Hover・Presse
 
 ## 履歴
 
+見出しを送る領域の上端へ合わせる公開の操作 reveal を加えた。
+並べて送る部品が、項目ごとの外枠を別に持たずに済む（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/split-and-density.md#list-performance)）。
 図柄の位置（disclosure）と、開閉しない範囲（None）を加えた（[経緯](../../../99_Roadmap/Changes/CHG-000083/ui-review/split-and-density.md)）。
 
 第2版（候補）　責務を再配置し、Container と Divider で組み直して図柄を右端へ移し、開閉の範囲（Header・Icon）と見出しの操作を追加した。

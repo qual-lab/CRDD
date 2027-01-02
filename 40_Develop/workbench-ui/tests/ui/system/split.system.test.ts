@@ -85,10 +85,10 @@ describe("左右の表示の切替", {
     await browser.close();
     clean();
   });
-  const opened = async (t: Tab, id: string, theme = "snow") => {
+  const opened = async (t: Tab, id: string, theme = "snow", more = "") => {
     await t.open(
       join(repository, `04_UI/Design_System/Screens/${id}/index.html`),
-      `?mode=preview&brand=crdd&theme=${theme}&scope=ui`,
+      `?mode=preview&brand=crdd&theme=${theme}&scope=ui${more}`,
     );
     await t.until("document.querySelector('.system button')");
     await t.run(helper);
@@ -317,6 +317,79 @@ describe("左右の表示の切替", {
     assert.ok(now.rows[0] >= 44 && now.rows[0] <= 56, `${now.rows}`);
     assert.deepEqual((await look(t, "v.choose(0)")).rows, [32]);
     assert.deepEqual((await look(t, "v.choose(1)")).rows, now.rows);
+    assert.deepEqual([t.errors, t.requests], [[], []]);
+  });
+
+  test("件数の多い一覧でも、監視と、出していない説明を行の数だけ作らず、境界を動かしても行を作り直さない", async () => {
+    const t = await browser.tab(1440, 900);
+    after(() => t.close());
+    // 大きさと中身の変化の監視を、作った数で数える。
+    await t.inject(
+      "window.made=0;for(const k of ['ResizeObserver','MutationObserver']){const Own=window[k];window[k]=class extends Own{constructor(f){super(f);window.made++}}}",
+    );
+    const counted = async (more = "") => {
+      await opened(t, "SCR-000021", "snow", more);
+      await look(t);
+      return t.run<number[]>(
+        "[document.querySelectorAll('.system .list-item-choice').length,window.made,document.querySelectorAll('.system .list-item-choice [role=tooltip]').length]",
+      );
+    };
+    const [few = 0, watched, hidden] = await counted(),
+      [many = 0, ...rest] = await counted("&data=busy");
+    assert.ok(many > few * 5, `${few} ${many}`);
+    assert.deepEqual([hidden, ...rest], [0, watched, 0]);
+    // 段数の境を越えない動きでは、幅だけが変わり、行の要素・属性・文字は変わらない。
+    await t.run(
+      "(()=>{window.changes=0;new MutationObserver(l=>{window.changes+=l.filter(x=>(x.target.parentElement??x.target).closest('.list-item-choice')).length}).observe(document.querySelector('.system'),{subtree:true,childList:true,attributes:true,characterData:true});return 1})()",
+    );
+    const before = await look(t),
+      later = await look(t, "v.key('vertical','ArrowRight')");
+    assert.notDeepEqual(later.sides, before.sides);
+    assert.deepEqual(later.rows, before.rows);
+    assert.equal(await t.run("window.changes"), 0);
+    // 出していない説明も、触れれば現れ、ほかの操作で消える。
+    const [x = 0, y = 0] = await t.run<number[]>(
+      "(()=>{const r=[...document.querySelectorAll('.system .list-item-choice')].find(e=>e.checkVisibility()).getBoundingClientRect();return [r.left+r.width/3,r.top+r.height/2]})()",
+    );
+    await t.input("Mouse", { type: "mouseMoved", x, y });
+    await t.until("document.querySelector('[role=tooltip]:popover-open')");
+    assert.ok(
+      await t.run<string>(
+        "document.querySelector('[role=tooltip]:popover-open').textContent",
+      ),
+    );
+    await t.key("Escape", 27);
+    await t.until(
+      "!document.querySelector('.system .list-item-choice [role=tooltip]')",
+    );
+    assert.deepEqual([t.errors, t.requests], [[], []]);
+  });
+
+  test("選択を変えると、選択の変わった行だけを描き直し、描き直さなかった行も、いまの選択で働く", async () => {
+    const t = await browser.tab(1440, 900);
+    after(() => t.close());
+    await opened(t, "SCR-000021", "snow", "&data=busy");
+    await look(t);
+    // 描き直した要素には、React が新しい入力を結び付ける。結び付けた入力が替わった行を数える。
+    await t.run(
+      `(()=>{const rows=()=>[...document.querySelectorAll('.system .list-item-choice')],given=(e)=>e[Object.keys(e).find(k=>k.startsWith('__reactProps$'))],
+  settled=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(()=>requestAnimationFrame(()=>r()),60)));
+ window.drawn=async(act)=>{const all=rows(),was=all.map(given);if(!was.every(Boolean))throw Error('入力を読めない');act(all);await settled();const now=rows();return [now.length===all.length&&now.every((e,i)=>e===all[i]),all.filter((e,i)=>given(e)!==was[i]).length,document.querySelectorAll('.system .list-item-choice[aria-pressed=true]').length]}})()`,
+    );
+    const drawn = (act: string) =>
+        t.run<[boolean, number, number]>(`window.drawn(${act})`),
+      press = (i: number) => drawn(`(all)=>all[${i}].click()`);
+    await press(3);
+    // 前に選んでいた行と、選んだ行。
+    assert.deepEqual(await press(5), [true, 2, 1]);
+    await t.run(
+      "([...document.querySelectorAll('.system button')].find(e=>e.textContent==='複数選択'&&e.checkVisibility()).click(),1)",
+    );
+    await look(t);
+    assert.deepEqual(await press(7), [true, 1, 2]);
+    // 一度も描き直していない行を押しても、先に選んだ行を残す。
+    assert.deepEqual(await press(9), [true, 1, 3]);
+    assert.deepEqual(await press(7), [true, 1, 2]);
     assert.deepEqual([t.errors, t.requests], [[], []]);
   });
 });

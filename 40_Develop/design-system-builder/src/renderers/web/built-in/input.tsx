@@ -15,6 +15,7 @@ import { useChoiceName, useField } from "../field.ts";
 import {
   attributesOf,
   type Common,
+  composing,
   type Focused,
   keyed,
   useElement,
@@ -83,7 +84,7 @@ export function Input(p: InputProps) {
       !!p.ownKeys,
       p.onCommit && role !== "Multiline"
         ? (e: KeyboardEvent) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing)
+            if (e.key === "Enter" && !composing(e))
               p.onCommit?.((e.currentTarget as Element).value);
           }
         : undefined,

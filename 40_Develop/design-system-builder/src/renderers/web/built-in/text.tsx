@@ -67,7 +67,8 @@ function Acting(p: TextProps) {
   const copying = useCallback(
     () => ({
       copy: (text: string) =>
-        void navigator.clipboard.writeText(text).then(
+        // 使えない環境では、写す口そのものがない。その誤りも、写せなかったこととして知らせる。
+        void (async () => navigator.clipboard.writeText(text))().then(
           () => told.current?.(true),
           () => told.current?.(false),
         ),

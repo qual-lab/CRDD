@@ -1,4 +1,4 @@
-import {all,any,attr,bind,choose,type Definition,equals,event,not,type Placed,present,solid,str,style,syntaxColors} from '@crdd/design'
+import {all,any,attr,bind,choose,type Definition,equals,event,foldCase,not,type Placed,present,solid,str,style,syntaxColors} from '@crdd/design'
 import type {CodePiece,CodeViewerMethods as Methods,CodeViewerScope as Scope} from '@ui/Standard/CodeViewer'
 // Primary は一つの原文を行番号付きで示す。Line は一行の原文だけを、行番号も枠もなしで示す（差分の行など、並べ方を利用側が決めるとき）。
 // 行の高さは置く文脈が決める（Code Viewer は持たず、置かれた場所の行高を受け継ぐ）。
@@ -70,11 +70,11 @@ const piecesOf=(code:string,language:string|undefined,highlight:boolean,colors:R
  :code.split('\n').map(text=>text?[{at:0,text,kind:'plain'}]:[])
 /** 行の中の、語と一致するところを分け、原文の先頭から数えた番号を付ける。一致したところは、構文の区分をまたいで一つにする。 */
 const searched=(lines:readonly CodePiece[][],query:string):CodePiece[][]=>{
- const word=query.toLowerCase()
+ const word=foldCase(query)
  let hit=0
  return lines.map(line=>{
-  const whole=line.map(x=>x.text).join(''),text=whole.toLowerCase(),found:number[]=[]
-  if(text.length===whole.length)for(let i=text.indexOf(word);i>=0;i=text.indexOf(word,i+word.length))found.push(i)
+  const whole=line.map(x=>x.text).join(''),text=foldCase(whole),found:number[]=[]
+  for(let i=text.indexOf(word);i>=0;i=text.indexOf(word,i+word.length))found.push(i)
   if(!found.length)return line
   const out:CodePiece[]=[]
   // done は、置き終えた文字の数。一致は次の区分まで続くことがあり、区分の先頭より先へ進んでいることがある。
@@ -99,8 +99,8 @@ const pieces=(place:{comment?:{id:string};word?:{id:string};found?:Placed})=>({g
  ...(place.found?[place.found]:[]),
  {part:'Word',...place.word,of:'@Text',when:not(any(equals('piece.kind','plain'),equals('piece.kind','comment'),equals('piece.kind','match'))),appearance:{Fill:bind('piece.color')},children:[{value:bind('piece.text')}]}
 ],each:{of:bind('line.pieces'),as:'piece',key:bind('piece.at')}} satisfies Placed)
-/** 語と一致したところ。いま見ている一致だけ、枠で示す。 */
-const found:Placed={part:'Match',of:'@Text',when:equals('piece.kind','match'),props:{role:'Mark'},appearance:{FocusRing:{Style:choose(equals('piece.hit',bind('at')),'Solid'),Fill:style('MatchOutline.Fill'),Width:style('CurrentHit.Width')}},children:[{value:bind('piece.text')}]}
+/** 語と一致したところ。いま見ている一致（at）だけ、枠で示す。 */
+const found=(at:string,id?:string):Placed=>({part:'Match',...(id?{id}:{}),of:'@Text',when:equals('piece.kind','match'),props:{role:'Mark'},appearance:{FocusRing:{Style:choose(equals('piece.hit',bind(at)),'Solid'),Fill:style('MatchOutline.Fill'),Width:style('CurrentHit.Width')}},children:[{value:bind('piece.text')}]})
 export default {
  kind:'Components',owner:'CodeViewer',
  types:{
@@ -123,6 +123,7 @@ export default {
   memoryId:{type:'text?',note:'読んでいた位置を覚える名前。省くと覚えない'},
   query:{type:'text',default:'',note:'強調する語'},
   at:{type:'number',state:true,default:0,resets:['query','code'],note:'いま見ている一致。0 から数える'},
+  hit:{type:'number?',note:'一行だけのときの、いま見ている一致。0 から数える'},
   shown:{type:'boolean',get:({code}:Scope)=>!!code},
   lines:{type:'CodeLine[]',get:({code,language,path,highlight,start,styles,query}:Scope)=>{
    const list=piecesOf((code??'').replace(/\r\n?/g,'\n'),language??(path&&languageOf(path)),highlight,colorsOf(styles.Syntax.Fill,!styles.Background.Fill||styles.Background.Fill==='None'?styles.Ground.Fill:styles.Background.Fill))
@@ -148,6 +149,10 @@ export default {
    const hit=children.Match(line.number,piece.at),[,top=0,,height=0]=area.measure(),[,y=0,,h=0]=hit?.measure()??[]
    if(hit&&(y<top||y+h>top+height))hit.reveal(1/3)
   }},
+  show:{public:true,note:'一行だけのときの、いま見ている一致を、見える所へ送る。縦は、表示領域の上から三分の一に置く',run:({lines,hit,children}:Methods)=>{
+   const line=lines[0],at=line?.pieces.find(p=>p.hit===hit&&p.kind==='match')?.at,match=line&&at!==undefined?children.SingleMatch(line.number,at):undefined
+   match?.reveal(1/3);match?.reveal()
+  }},
   arrive:({matches,look}:Methods)=>{if(matches)look(0)},
   tell:({summary,onStatusChange}:Methods)=>onStatusChange?.(summary)
  },
@@ -170,7 +175,7 @@ export default {
    // 背景を塗らないときに、構文の色の対比を決める、置いた場所の面の色。
    attr("Ground","Fill",solid("Base.Structural.Surface.Color"),{role:"Surface"})
   ]},
-  Line:{extends:{from:'Frame.Base',reason:'部品の枠に共通の属性'},tokens:[
+  Line:{extends:[{from:'Frame.Base',reason:'部品の枠に共通の属性'},{from:'Primary',parts:['Match','MatchOutline','CurrentHit'],reason:'一致の見せ方は Primary と同じ'}],tokens:[
    attr("Line","PaddingInline","Base.Structural.Code.PaddingInline"),
    attr("Comment","Fill",solid("Base.Structural.Secondary.Color")),
    attr("Syntax","Fill",solid("Base.Syntax.Primary.Color")),
@@ -181,7 +186,7 @@ export default {
  // 折り返さないときの本文は、いちばん長い行の幅まで広げ、枠の中を横へ送る。
  // 一行だけのときは、枠を作らず、文字だけを置く。
  composition:{group:[
-  {part:'Line',id:'Single',of:'@Text',root:true,when:equals('variant','Line'),props:{lines:choose('wrap','SourceWrapped','Source')},children:[{group:[pieces({comment:{id:'SingleComment'},word:{id:'SingleWord'}})],each:{of:bind('lines'),as:'line',key:bind('line.number')}}]},
+  {part:'Line',id:'Single',of:'@Text',root:true,when:equals('variant','Line'),props:{lines:choose('wrap','SourceWrapped','Source')},children:[{group:[pieces({comment:{id:'SingleComment'},word:{id:'SingleWord'},found:found('hit','SingleMatch')})],each:{of:bind('lines'),as:'line',key:bind('line.number')}}]},
   {part:'Container',of:'@Region',root:true,when:not(equals('variant','Line')),appearance:{Scroll:'Both'},
    props:{role:choose('shown','Region','None'),label:choose('shown',bind('label')),tabStop:bind('shown'),memory:choose(all('shown',present('memoryId')),bind('memoryId'))},children:[
    {part:'Reporter',of:'@Region',when:all('shown',present('query')),props:{decorative:true,watch:bind('summary'),onSettled:event('tell')},appearance:{Position:'Absolute'}},
@@ -191,7 +196,7 @@ export default {
    {part:'Lines',of:'@Region',when:bind('shown'),appearance:{Tracks:choose('lineNumbers',['Hug',column],[column]),WidthMode:choose('wrap','Fill','Hug'),MinWidth:{value:100,unit:'%'}},children:[
     {group:[
      {part:'LineNumber',of:'@Text',when:bind('lineNumbers'),props:{decorative:true,selectable:false},appearance:{TextAlign:'End',Numeric:'Tabular'},children:[{value:bind('line.number')}]},
-     {part:'Line',of:'@Text',props:{lines:choose('wrap','SourceWrapped','Source')},children:[pieces({found})]}
+     {part:'Line',of:'@Text',props:{lines:choose('wrap','SourceWrapped','Source')},children:[pieces({found:found('at')})]}
     ],each:{of:bind('lines'),as:'line',key:bind('line.number')}}
    ]}
   ]}

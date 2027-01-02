@@ -280,8 +280,8 @@ export const raises = (v: Value): number[] =>
       : isMarker(v) && v.$ === "nodes"
         ? []
         : Object.values(v as Record<string, Value>).flatMap(raises);
-/** 条件が、指定した名前の値を読むか。 */
-const mentions = (v: unknown, names: readonly string[]): boolean =>
+/** 値・条件が、指定した名前の値を読むか。 */
+export const mentions = (v: unknown, names: readonly string[]): boolean =>
   !!v &&
   typeof v === "object" &&
   ((isMarker(v) &&
@@ -1672,12 +1672,13 @@ export function plan(
       ids.add(id);
       rows.set(id, told.keys);
     }
-    // 置いた部品は、差し込んだ中身を描かないことがある。組み込みの領域は、閉じられるもののほかは、いつも描く。
+    // 置いた部品は、差し込んだ中身を描かないことがある。組み込みの領域は、閉じられるものと、見える所へ近づくまで待つもののほかは、いつも描く。
     const optional =
       kind === "part" &&
       !(
         isBuiltIn(own.of) &&
         own.props?.open === undefined &&
+        own.props?.reserve === undefined &&
         !/^(Dialog|Popup|Tooltip)$/.test(String(own.props?.role))
       );
     const list = (nodes: readonly Placed[], slot: string, inside: Told) =>

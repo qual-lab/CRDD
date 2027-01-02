@@ -1,4 +1,4 @@
-import {all,attr,bind,choose,type Definition,event,solid} from '@crdd/design'
+import {all,any,attr,bind,choose,type Definition,event,solid} from '@crdd/design'
 import type {TooltipMethods as Methods} from '@ui/Standard/Tooltip'
 export default {
  kind:'Components',owner:'Tooltip',
@@ -36,10 +36,10 @@ export default {
   ]
   }
  },
- // 触れている間と、キーボードで焦点が届いている間だけ出す。位置と、一度に一つだけ出すことは、最前面の領域の共通の動作が受け持つ。
+ // 触れている間と、キーボードで焦点が届いている間だけ出す。出していない説明は、対象の読み上げに足すとき（description）だけ作っておく。位置と、一度に一つだけ出すことは、最前面の領域の共通の動作が受け持つ。
  composition:{group:[
   {part:'Trigger',of:'@Region',props:{role:'Target',describedBy:choose(all('description','show'),'Tip'),onPoint:event('reach'),onReach:event('reach')},children:[{slot:'children',id:'Subject'}]},
-  {part:'Tip',of:'@Region',props:{role:'Tooltip',open:all('opened','show'),anchor:'Trigger',align:'Center',delay:320,onDismiss:event('reach',false)},children:[
+  {part:'Tip',of:'@Region',when:all('show',any('opened','description')),props:{role:'Tooltip',open:bind('opened'),anchor:'Trigger',align:'Center',delay:320,onDismiss:event('reach',false)},children:[
    {part:'Words',of:'@Text',props:{lines:'Written'},children:[{value:bind('label')}]}
   ]}
  ]}

@@ -999,6 +999,20 @@
       ]
     },
     {
+      "symbolId": "workbench-ui.test.system.ui-diff",
+      "kind": "test-suite",
+      "path": "tests/ui/system/diff.system.test.ts",
+      "qaIds": [
+        "QA-000006"
+      ],
+      "localTestIds": [
+        "ERB-ST-052"
+      ],
+      "verifies": [
+        "design-system-builder.renderers.web.near"
+      ]
+    },
+    {
       "symbolId": "workbench-ui.test.system.ui-split",
       "kind": "test-suite",
       "path": "tests/ui/system/split.system.test.ts",

@@ -121,6 +121,13 @@ describe("組み込み5種だけの部品", { skip }, () => {
     await until(
       "q('#wide input').value==='糸'&&q('#wide input[type=checkbox]').checked",
     );
+    // 文字の変換を終える Enter では、確定しない。
+    await run(
+      "for(const x of [{isComposing:true},{keyCode:229}])document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...x}))",
+    );
+    // 確定していれば、次の描画までに文が入る。
+    await t.run("new Promise(r=>setTimeout(r,100))");
+    assert.equal(await run("return q('#sent').textContent"), "");
     await t.key("Enter", 13);
     await until("q('#sent').textContent==='糸'");
     await run("q('#reset').click()");
